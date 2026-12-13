@@ -151,7 +151,7 @@
     e.preventDefault();
     depth = Math.max(0, depth - 1);
     // Don't use relatedTarget: WebKitGTK sets it to null even when moving between
-    // elements inside the page (found with a real X11 drag in M3).
+    // elements inside the page (found with a real X11 drag in v0.3).
     if (depth === 0) reset();
   }
 

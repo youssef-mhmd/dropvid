@@ -116,7 +116,7 @@ The engine is a Rust library crate (`dropvid-engine`) that the app calls. It own
 yt-dlp assets: `yt-dlp.exe` / `yt-dlp_arm64.exe` (Windows), `yt-dlp_macos` (macOS, universal), `yt-dlp_linux` / `yt-dlp_linux_aarch64` (Linux).
 FFmpeg assets: `ffmpeg-master-latest-{win64,winarm64}-gpl.zip`, `ffmpeg-master-latest-{linux64,linuxarm64}-gpl.tar.xz`, `{ffmpeg,ffprobe}-darwin-{x64,arm64}.gz`.
 
-> **FFmpeg sources (decision D1, decided in M1).** The official `FFmpeg/FFmpeg` repo publishes no binaries. `yt-dlp/FFmpeg-Builds` is maintained by the yt-dlp team and includes the patches yt-dlp relies on, but has no macOS builds. The macOS source (`eugeneware/ffmpeg-static`) publishes no checksum files, so its SHA-256s are pinned in the engine and macOS FFmpeg only changes with a DropVid release — it is never installed unverified. Its pinned build is FFmpeg 6.1.1; this is fine for merging streams, which is all DropVid uses FFmpeg for. Revisit if a macOS source with published checksums appears.
+> **FFmpeg sources (decision D1, decided in v0.1).** The official `FFmpeg/FFmpeg` repo publishes no binaries. `yt-dlp/FFmpeg-Builds` is maintained by the yt-dlp team and includes the patches yt-dlp relies on, but has no macOS builds. The macOS source (`eugeneware/ffmpeg-static`) publishes no checksum files, so its SHA-256s are pinned in the engine and macOS FFmpeg only changes with a DropVid release — it is never installed unverified. Its pinned build is FFmpeg 6.1.1; this is fine for merging streams, which is all DropVid uses FFmpeg for. Revisit if a macOS source with published checksums appears.
 >
 > All downloads must stay on HTTPS to `github.com` or `*.githubusercontent.com`, including redirects.
 
@@ -177,10 +177,10 @@ Download folder (default: OS Downloads folder), default quality, container prefe
 
 | ID | Risk | Mitigation |
 |----|------|------------|
-| R1 | GitHub API unauthenticated limit (60 req/h per IP) hit by heavy users or shared IPs, since checks run before *every* download. | **Resolved in M1:** the REST API isn't used at all (EN-4); one shared check across concurrent jobs (EN-6); fail-open on 403/429 (EN-5). |
+| R1 | GitHub API unauthenticated limit (60 req/h per IP) hit by heavy users or shared IPs, since checks run before *every* download. | **Resolved in v0.1:** the REST API isn't used at all (EN-4); one shared check across concurrent jobs (EN-6); fail-open on 403/429 (EN-5). |
 | R2 | No official FFmpeg binaries (see D1). | yt-dlp/FFmpeg-Builds with published checksums on Windows/Linux; pinned, checksum-verified build on macOS (§6.4). |
-| R3 | Drag-and-drop behaves differently per OS webview (WebView2, WKWebView, WebKitGTK); some don't expose `text/uri-list` during dragover. | Prototype detection on all three in M2 before building the rest of the UI; fall back to treating any `text/plain` drag as "maybe a link". |
-| R4 | macOS Gatekeeper / Windows SmartScreen block downloaded binaries. | Remove quarantine attribute after verification on macOS; document SmartScreen behavior; sign the app itself in M6. |
+| R3 | Drag-and-drop behaves differently per OS webview (WebView2, WKWebView, WebKitGTK); some don't expose `text/uri-list` during dragover. | Prototype detection on all three in v0.3 before building the rest of the UI; fall back to treating any `text/plain` drag as "maybe a link". |
+| R4 | macOS Gatekeeper / Windows SmartScreen block downloaded binaries. | Remove quarantine attribute after verification on macOS; document SmartScreen behavior; sign the app itself in v1.0. |
 | R5 | YouTube breaks yt-dlp between releases. | That's the reason for update-before-download; surface "update available but not yet released" errors clearly. |
 | R6 | Legal / Terms of Service of video platforms. | Include a notice that users are responsible for having the right to download content; no DRM circumvention; no features aimed at bypassing access controls. |
 
@@ -188,10 +188,10 @@ Download folder (default: OS Downloads folder), default quality, container prefe
 
 | ID | Decision | Recommendation |
 |----|----------|----------------|
-| D1 | FFmpeg binary source | **Decided (M1):** yt-dlp/FFmpeg-Builds (Win/Linux), pinned eugeneware/ffmpeg-static b6.1.1 (macOS) — see §6.4 |
-| D2 | Frontend framework | **Decided (M0):** SvelteKit in SPA mode (adapter-static), TypeScript |
+| D1 | FFmpeg binary source | **Decided (v0.1):** yt-dlp/FFmpeg-Builds (Win/Linux), pinned eugeneware/ffmpeg-static b6.1.1 (macOS) — see §6.4 |
+| D2 | Frontend framework | **Decided (v0.0):** SvelteKit in SPA mode (adapter-static), TypeScript |
 | D3 | Bundle tools in installer vs. fetch on first run | Fetch on first run (keeps installer small, always current) |
-| D4 | Version-compare strategy | **Decided (M1):** no version comparison — update when the published SHA-256 differs from the installed one (EN-2). Versions shown to users come from running `yt-dlp --version` / `ffmpeg -version`. |
+| D4 | Version-compare strategy | **Decided (v0.1):** no version comparison — update when the published SHA-256 differs from the installed one (EN-2). Versions shown to users come from running `yt-dlp --version` / `ffmpeg -version`. |
 
 ## 12. Future (post-v1)
 

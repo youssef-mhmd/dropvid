@@ -2,19 +2,21 @@
 
 Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs and can be checked. Requirement IDs (e.g. `EN-3`) point back to the PRD.
 
-| # | Milestone | Outcome |
+**Milestones are versions.** Each milestone is a version `v0.N`; the last one is `v1.0`. On GitHub each has a [milestone](https://github.com/youssef-mhmd/dropvid/milestones) of the same name, and when it lands it gets a tag and a [release](https://github.com/youssef-mhmd/dropvid/releases) `v0.N`, with the app and crate versions set to `0.N.0`. A release whose "done when" isn't checked on every OS yet is marked pre-release.
+
+| Version | Milestone | Outcome |
 |---|-----------|---------|
-| M0 ✅ | Project skeleton | Workspace builds, CI green on 3 OSes |
-| M1 ✅ | Engine: tool manager & updater | Engine installs/updates yt-dlp + FFmpeg from GitHub, verified |
-| M2 ✅ | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
-| M3 | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
-| M4 | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
-| M5 | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
-| M6 | Hardening & release v1.0 | Signed installers, perf targets met, docs |
+| v0.0 ✅ | Project skeleton | Workspace builds, CI green on 3 OSes |
+| v0.1 ✅ | Engine: tool manager & updater | Engine installs/updates yt-dlp + FFmpeg from GitHub, verified |
+| v0.2 ✅ | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
+| v0.3 🟡 pre-release | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
+| v0.4 | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
+| v0.5 | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
+| v1.0 | Hardening & release | Signed installers, perf targets met, docs |
 
 ---
 
-## M0 — Project skeleton ✅
+## v0.0 — Project skeleton ✅
 
 **Goal:** an empty but correctly structured project that builds everywhere.
 
@@ -28,7 +30,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Verified locally on Linux (tests, clippy, app window under Xvfb). macOS and Windows are covered by the CI matrix.
 
-## M1 — Engine: tool manager & updater ✅
+## v0.1 — Engine: tool manager & updater ✅
 
 **Goal:** the engine owns yt-dlp and FFmpeg and keeps them current (EN-1…EN-8, §6.4).
 
@@ -47,7 +49,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Verified on Linux x86_64 against real GitHub (yt-dlp 2026.12.12, FFmpeg N-129943). The tamper case is covered by the integration tests. macOS/Windows install paths are covered by unit tests and CI, not yet by a real install.
 
-## M2 — Engine: YouTube provider & download jobs ✅
+## v0.2 — Engine: YouTube provider & download jobs ✅
 
 **Goal:** download a YouTube video from the CLI (EN-9, EN-10, DL-1, DL-3…DL-5).
 
@@ -68,7 +70,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Verified with the real yt-dlp 2026.12.12 + FFmpeg on Linux against a local HLS stream (separate video/audio → merged file with both streams, MP3 extraction, 720p preset, collision suffix, clean output folder). **Not yet verified against YouTube itself**: the development environment blocks youtube.com. Run `DROPVID_TEST_YOUTUBE_URL=<url> cargo test -p dropvid-engine --test e2e -- --ignored` or the CLI on a normal machine to close this out. Playlist refusal is verified.
 
-## M3 — UI: drop zone & link-intent detection (Linux ✅; Windows/macOS spike pending)
+## v0.3 — UI: drop zone & link-intent detection (Linux ✅; Windows/macOS spike pending)
 
 **Goal:** the core UX, with a stubbed backend (UI-1…UI-8).
 
@@ -85,7 +87,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Verified on Linux: vitest (25), a Playwright run against the built UI with a mocked backend (24 checks, including dark mode and next-frame feedback), and the real Tauri app under Xvfb with real X11 drags. Link and text drops show the canonical YouTube URL; file drops show the file warning; paste and Esc work. On WebKitGTK a *file* hover shows "Drop to download", because the webview hides file types (see spike). Windows and macOS still need the spike rows above.
 
-## M4 — UI ↔ engine integration
+## v0.4 — UI ↔ engine integration
 
 **Goal:** end-to-end happy path in the app.
 
@@ -97,7 +99,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 **Done when:** fresh install → app installs engine → drop a YouTube link → MP4 in Downloads, with live progress, on all three OSes.
 
-## M5 — Queue, settings, error handling
+## v0.5 — Queue, settings, error handling
 
 - [ ] Download queue with configurable concurrency (default 2) and per-item cancel (DL-6).
 - [ ] Settings screen + persistence (§6.5), including installed tool versions and "Check now" (EN-8).
@@ -107,7 +109,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 **Done when:** 5 links dropped in a row download 2 at a time, one can be cancelled cleanly, a private video shows "Video is private", and settings survive a restart.
 
-## M6 — Hardening & release v1.0
+## v1.0 — Hardening & release
 
 - [ ] Measure and meet NF-2 (cold start < 1 s, idle < 80 MB, drag feedback < 50 ms).
 - [ ] Audit: no `unwrap`/`expect` on input/network paths; `cargo deny`/`cargo audit` clean (NF-3, NF-4).

@@ -43,7 +43,7 @@ export function readPayload(data: DataSource | null | undefined): Payload {
     return { kind: "files" };
   }
   // WebKitGTK hides file paths: a file-manager drop advertises text/uri-list but
-  // getData returns "" and `files` is empty (seen with a real X11 drag in M3).
+  // getData returns "" and `files` is empty (seen with a real X11 drag in v0.3).
   if (types.includes("text/uri-list")) return { kind: "files" };
   return { kind: "empty" };
 }

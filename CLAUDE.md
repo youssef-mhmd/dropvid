@@ -8,6 +8,7 @@ Guidance for Claude Code when working in this repository.
 
 - Product spec: [`docs/PRD.md`](docs/PRD.md) — requirement IDs (`UI-*`, `DL-*`, `EN-*`, `NF-*`) are referenced in code comments, commits and PRs.
 - Roadmap: [`docs/MILESTONES.md`](docs/MILESTONES.md) — work through milestones in order; tick boxes as items land.
+- Milestones are versions: `v0.0`…`v0.5`, then `v1.0`. Call them by version (not "M3") in docs, comments, commits and PRs. Each has a GitHub milestone of that name; when one lands, set the version to `0.N.0` in `Cargo.toml`, `app/package.json` and `app/src-tauri/tauri.conf.json`, then tag `v0.N` and publish a GitHub release (pre-release until verified on all OSes).
 
 ## Layout
 

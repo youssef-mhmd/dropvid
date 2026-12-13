@@ -10,7 +10,7 @@ The report lists every event's `types`. For the drop it also lists each type's d
 300 characters) and the `files` count. Paste the key facts into the table and the full report
 under "Raw reports".
 
-## Linux — WebKitGTK (verified in M3)
+## Linux — WebKitGTK (verified in v0.3)
 
 The tests used a real X11 drag from a GTK drag source into the debug build under Xvfb.
 

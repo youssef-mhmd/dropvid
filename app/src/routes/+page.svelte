@@ -15,7 +15,7 @@
   });
 
   function onlink(link: SupportedLink) {
-    // M4: start the download here.
+    // v0.4: start the download here.
     console.info("supported link", link.url);
   }
 </script>

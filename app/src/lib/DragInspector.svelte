@@ -1,5 +1,5 @@
 <!--
-  Developer tool for the M3 drag-and-drop check (PRD R3). Toggle with
+  Developer tool for the v0.3 drag-and-drop check (PRD R3). Toggle with
   Ctrl+Shift+D. Newest events first. Logs what each drag event exposes on this OS's webview so the
   results can be recorded in docs/spikes/drag-drop.md. Never prevents defaults,
   so it doesn't change how the drop zone behaves.
