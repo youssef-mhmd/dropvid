@@ -1,43 +1,49 @@
+<!--
+  Phosphor icons (MIT, @phosphor-icons/core), inlined at build time.
+-->
 <script lang="ts">
   import type { Icon } from "./drag/dropzone";
+  import download from "@phosphor-icons/core/bold/download-simple-bold.svg?raw";
+  import link from "@phosphor-icons/core/bold/link-simple-horizontal-bold.svg?raw";
+  import question from "@phosphor-icons/core/fill/question-fill.svg?raw";
+  import block from "@phosphor-icons/core/bold/prohibit-bold.svg?raw";
+  import check from "@phosphor-icons/core/fill/check-circle-fill.svg?raw";
+  import alert from "@phosphor-icons/core/fill/warning-circle-fill.svg?raw";
+  import spinner from "@phosphor-icons/core/bold/circle-notch-bold.svg?raw";
 
-  let { name, size = 40 }: { name: Icon; size?: number } = $props();
+  const svgs: Record<Icon, string> = {
+    download,
+    link,
+    question,
+    block,
+    check,
+    alert,
+    spinner,
+  };
+
+  let { name, size = 23 }: { name: Icon; size?: number } = $props();
 </script>
 
-<svg
-  width={size}
-  height={size}
-  viewBox="0 0 24 24"
-  fill="none"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  stroke-linejoin="round"
-  aria-hidden="true"
+<!-- Trusted, bundled SVG files: safe to inline. -->
+<span
+  class="icon"
   class:spin={name === "spinner"}
+  style:--size="{size}px"
+  aria-hidden="true"
 >
-  {#if name === "download"}
-    <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" />
-  {:else if name === "link"}
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-  {:else if name === "question"}
-    <circle cx="12" cy="12" r="9" /><path
-      d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"
-    />
-    <path d="M12 17h.01" />
-  {:else if name === "block"}
-    <circle cx="12" cy="12" r="9" /><path d="m5.6 5.6 12.8 12.8" />
-  {:else if name === "check"}
-    <circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" />
-  {:else if name === "alert"}
-    <circle cx="12" cy="12" r="9" /><path d="M12 7v6" /><path d="M12 17h.01" />
-  {:else if name === "spinner"}
-    <path d="M21 12a9 9 0 1 1-6.2-8.56" />
-  {/if}
-</svg>
+  {@html svgs[name]}
+</span>
 
 <style>
+  .icon {
+    display: inline-flex;
+    width: var(--size);
+    height: var(--size);
+  }
+  .icon :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
   .spin {
     animation: spin 0.9s linear infinite;
   }

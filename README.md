@@ -27,3 +27,9 @@ cargo run -p dropvid-cli -- paths      # engine CLI
 ## Legal
 
 You are responsible for having the right to download any content you use DropVid with.
+
+## Credits
+
+- Drop-zone look and "magnetic" pull are inspired by the [Magnetic Drop Zone](https://www.dqnamo.com/lab/magnetic-drop-zone) study by dqnamo. DropVid's version is a separate Svelte implementation for links.
+- Icons: [Phosphor Icons](https://phosphoricons.com) (MIT, © Phosphor Icons).
+- Colours: [Radix Colors](https://www.radix-ui.com/colors) scales (MIT, © WorkOS).
