@@ -20,6 +20,23 @@ describe("readPayload", () => {
     expect(p).toEqual({ kind: "text", text: "https://youtu.be/abc" });
   });
 
+  it("Chrome on Windows: uses the uri-list, not the .url file or bare text", () => {
+    // Recorded drop from the v0.3 spike (WebView2 159).
+    const p = readPayload(
+      source(
+        {
+          "text/plain": "youtube.com/watch?v=_2xQog4EBzg",
+          "text/uri-list": "https://www.youtube.com/watch?v=_2xQog4EBzg",
+        },
+        1,
+      ),
+    );
+    expect(p).toEqual({
+      kind: "text",
+      text: "https://www.youtube.com/watch?v=_2xQog4EBzg",
+    });
+  });
+
   it("falls back to x-moz-url, then plain text", () => {
     expect(
       readPayload(source({ "text/x-moz-url": "https://a.com\nTitle" })),

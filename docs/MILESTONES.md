@@ -9,7 +9,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 | v0.0 ✅ | Project skeleton | Workspace builds, CI green on 3 OSes |
 | v0.1 ✅ | Engine: tool manager & updater | Engine installs/updates yt-dlp + FFmpeg from GitHub, verified |
 | v0.2 ✅ | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
-| v0.3 🟡 pre-release | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
+| v0.3 ✅ | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
 | v0.4 | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
 | v0.5 | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
 | v1.0 | Hardening & release | Signed installers, perf targets met, docs |
@@ -70,13 +70,13 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Verified with the real yt-dlp 2026.12.12 + FFmpeg on Linux against a local HLS stream (separate video/audio → merged file with both streams, MP3 extraction, 720p preset, collision suffix, clean output folder). **Not yet verified against YouTube itself**: the development environment blocks youtube.com. Run `DROPVID_TEST_YOUTUBE_URL=<url> cargo test -p dropvid-engine --test e2e -- --ignored` or the CLI on a normal machine to close this out. Playlist refusal is verified.
 
-## v0.3 — UI: drop zone & link-intent detection (Linux ✅; Windows/macOS spike pending)
+## v0.3 — UI: drop zone & link-intent detection ✅ (Linux, Windows; macOS not tested)
 
 **Goal:** the core UX, with a stubbed backend (UI-1…UI-8).
 
 - [x] **Spike first (R3):** HTML5 drag events reach the webview with `dragDropEnabled: false` on WebKitGTK; types recorded in [`spikes/drag-drop.md`](spikes/drag-drop.md). Built-in drag inspector (Ctrl+Shift+D) for recording the rest.
-- [ ] Spike on WebView2 (Windows) and WKWebView (macOS) — Windows + Chrome: link hover works; link drop, text and file drags and macOS still to check.
-  - Links from Chrome, Firefox, Safari and Edge, on real machines: fill in the tables in `spikes/drag-drop.md`.
+- [x] Spike on WebView2 (Windows): link, text and file drags from Chrome and Explorer recorded in `spikes/drag-drop.md`. Edge/Firefox not checked.
+  - macOS (WKWebView) **not tested**: no Mac was available. Check it before v1.0.
 - [x] Drag classifier: `link-likely | text-maybe-link | file | unknown` from types only (UI-2) — `app/src/lib/drag/intent.ts`.
 - [x] Visual states for each class + reset on `dragleave`/Esc/stale drag (UI-3, UI-7) — `DropZone.svelte`, `drag/dropzone.ts`.
 - [x] Drop + paste handlers extract the payload and call the real `validate_url` command (the engine, not a stub) (UI-4, UI-6) — `drag/payload.ts`.
@@ -86,7 +86,9 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 **Done when:** on all three OSes, dragging a YouTube link from a browser shows "Drop to download" before release, dragging a file shows the file warning, and dropping triggers the right toast.
 
-> Verified on Linux: vitest (25), a Playwright run against the built UI with a mocked backend (24 checks, including dark mode and next-frame feedback), and the real Tauri app under Xvfb with real X11 drags. Link and text drops show the canonical YouTube URL; file drops show the file warning; paste and Esc work. On WebKitGTK a *file* hover shows "Drop to download", because the webview hides file types (see spike). Windows and macOS still need the spike rows above.
+> Verified on Linux: vitest (25), a Playwright run against the built UI with a mocked backend (24 checks, including dark mode and next-frame feedback), and the real Tauri app under Xvfb with real X11 drags. Link and text drops show the canonical YouTube URL; file drops show the file warning; paste and Esc work. On WebKitGTK a *file* hover shows "Drop to download", because the webview hides file types (see spike). 
+>
+> Verified on Windows 11 (WebView2 159) with real drags from Chrome and Explorer: link and selected-URL drags show "Drop to download" and drop as "YouTube video"; a file shows "Files aren't supported" while hovering and can't be dropped (no-drop cursor); paste works. Chrome link drags also carry `Files` (a `.url` shortcut) — handled, with regression tests. macOS not tested.
 
 ## v0.4 — UI ↔ engine integration
 

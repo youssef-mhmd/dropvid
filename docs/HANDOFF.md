@@ -8,7 +8,7 @@ For the next agent picking up this repo. Read `CLAUDE.md` (rules), `docs/PRD.md`
 - All work is on branch **`claude/pensive-planck-f2gxha`** (the repo's default; there is no `main`).
 - Milestones are versions: v0.0 … v0.5, then v1.0 (rule in `CLAUDE.md`). GitHub has a milestone per
   version; v0.0–v0.2 are closed, v0.3–v1.0 open.
-- Tags and releases v0.0–v0.3 exist on GitHub; **v0.3 is a pre-release**. Code version is `0.3.0`.
+- Tags and releases v0.0–v0.3 exist on GitHub; v0.3 is still marked pre-release until the maintainer flips it. Code version is `0.3.0`.
 
 ## What's done
 
@@ -30,18 +30,11 @@ For the next agent picking up this repo. Read `CLAUDE.md` (rules), `docs/PRD.md`
   (re-implemented, not copied; credits in README): Phosphor icons + Radix colour scales (both MIT).
   Ctrl+Shift+D opens a drag inspector for recording what a webview exposes.
 
-## Open in v0.3 (why it's still a pre-release)
+## v0.3 drag check (done 2026-12-13)
 
-Per-OS drag check, recorded in `docs/spikes/drag-drop.md`:
-- Linux (WebKitGTK): fully verified with real drags.
-- Windows (WebView2) + Chrome: link hover shows "Drop to download" ✅ (maintainer). Still to check:
-  link drop → "YouTube video", text drag → "Drop if it's a link", file drag → "Files aren't supported",
-  and Edge/Firefox.
-- macOS (WKWebView): not tested. If no Mac is available, mark it "not tested" and release v0.3 on
-  Windows + Linux.
-
-When these are done: tick the box in `docs/MILESTONES.md`, close the v0.3 GitHub milestone, and the
-maintainer flips the v0.3 release out of pre-release.
+Recorded in `docs/spikes/drag-drop.md`: Linux (WebKitGTK) and Windows (WebView2, drags from Chrome
+and Explorer) verified; Edge/Firefox not checked; macOS **not tested** (no Mac). The maintainer flips
+the v0.3 release out of pre-release.
 
 ## Next: v0.4 — UI ↔ engine integration
 
@@ -56,6 +49,9 @@ See `docs/MILESTONES.md` § v0.4. Starting points:
   maintainer tags `v0.4` and publishes the release.
 
 ## Gotchas learned so far
+
+- WebView2: a Chrome link drag also carries `Files` (a `.url` shortcut) — link types must win over
+  `Files`. A file-only drag gets `dropEffect = "none"`, so no `drop` event fires for it.
 
 - WebKitGTK: `dragleave` fires with `relatedTarget === null` on moves inside the page (use the depth
   counter); file drags expose only `text/uri-list` and an empty payload on drop (treated as files); with

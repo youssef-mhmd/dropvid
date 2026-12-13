@@ -12,6 +12,8 @@ describe("classifyDrag", () => {
     ],
     // Linked thumbnail: link types and an image file.
     [["text/uri-list", "text/html", "Files"], "link-likely"],
+    // Chrome link on Windows/WebView2: Chrome adds a .url shortcut file (spike, v0.3).
+    [["text/plain", "text/uri-list", "Files"], "link-likely"],
     // Legacy IE-style type names.
     [["URL", "Text"], "link-likely"],
     [["Files"], "file"],
