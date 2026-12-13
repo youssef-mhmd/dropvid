@@ -94,12 +94,12 @@ The engine is a Rust library crate (`dropvid-engine`) that the app calls. It own
 
 | ID | Requirement |
 |----|-------------|
-| EN-1 | Binaries live in the app data directory, e.g. `<data_dir>/dropvid/bin/{yt-dlp,ffmpeg,ffprobe}[.exe]`, with a `manifest.json` recording version, source URL, SHA-256 and install time for each. |
-| EN-2 | **Before every download**, the engine checks the latest release of each tool on GitHub (sources in §6.4) and compares it with the manifest. |
-| EN-3 | If newer: download to a temp file → verify SHA-256 against the release's published checksum file → `chmod +x` (Unix) → atomically replace the old binary → update manifest. A failed verification aborts the update and keeps the old binary. |
-| EN-4 | Update checks use conditional requests (`If-None-Match` with the stored ETag) to keep traffic and rate-limit use low. Requests send a `User-Agent: DropVid/<version>` header and no personal data. |
+| EN-1 | Binaries live in the app data directory, one directory per installed version: `<data_dir>/bin/<tool>/<version-dir>/{yt-dlp,ffmpeg,ffprobe}[.exe]`. `bin/manifest.json` records, per tool, version, release tag, repo, source URL + SHA-256 of each asset, and install time. |
+| EN-2 | **Before every download**, the engine checks the latest release of each tool on GitHub (sources in §6.4). A tool is updated when the SHA-256 published for this platform's asset differs from the installed one — no version-string comparison. The binary paths are only obtainable from this check (`Updater::ensure_ready`). |
+| EN-3 | If changed: download to a staging dir while hashing → verify SHA-256 against the release's checksum file → unpack only the needed executables → `chmod +x` (Unix) → move into a new version dir → atomically rewrite the manifest → delete unused old versions. A failed verification aborts the update and keeps the old binary. |
+| EN-4 | Update checks use plain `github.com` release URLs, not the REST API: `GET /<repo>/releases/latest/download/<checksums>` redirects to `/<repo>/releases/download/<tag>/…`, which gives the latest tag; the checksum file and assets are then fetched from that tag. This costs two small requests per tool and no API quota. Requests send `User-Agent: DropVid/<version>` and no personal data. |
 | EN-5 | **Fail-open:** if the check fails (offline, timeout > 5 s, HTTP 403/429 rate limit), the download continues with the installed version and the UI shows a non-blocking notice. If no binary is installed at all, the download fails with a clear "Couldn't install the engine — check your connection" message. |
-| EN-6 | Concurrent downloads share one update check: if a check/update is in progress, other downloads wait for it rather than starting their own. A binary is never replaced while a process is using it (wait for running jobs, or install side-by-side and switch on next job). |
+| EN-6 | Concurrent downloads share one update check: if a check/update is in progress, other downloads wait for it and reuse its result. Updates install side-by-side in a new version dir; a running job holds a lease on the version it started with, and old versions are deleted only when no lease holds them. |
 | EN-7 | First launch runs the install automatically with a visible progress screen. |
 | EN-8 | Settings show installed versions of yt-dlp and FFmpeg and a "Check now" button. |
 | EN-9 | The engine spawns yt-dlp with explicit arguments (`--ffmpeg-location` pointing at the managed FFmpeg, `--newline`, a machine-readable `--progress-template`, `--no-playlist`, `--no-update`) and parses its output line by line. yt-dlp's own self-updater is disabled so DropVid is the only thing that updates it. |
@@ -107,19 +107,20 @@ The engine is a Rust library crate (`dropvid-engine`) that the app calls. It own
 
 ### 6.4 Update sources
 
-| Tool | Version check | Binary download | Checksum |
-|------|---------------|-----------------|----------|
-| yt-dlp | `GET https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest` | Release asset per OS: `yt-dlp.exe` (Windows), `yt-dlp_macos` (macOS), `yt-dlp_linux` / `yt-dlp_linux_aarch64` (Linux) | `SHA2-256SUMS` asset in the same release |
-| FFmpeg | See note | See note | See note |
+| Tool | Platforms | Repo | Release | Checksums |
+|------|-----------|------|---------|-----------|
+| yt-dlp | all | `yt-dlp/yt-dlp` | latest | `SHA2-256SUMS` in the release |
+| FFmpeg | Windows, Linux | `yt-dlp/FFmpeg-Builds` | latest (rolling tag `latest`, master builds) | `checksums.sha256` in the release |
+| FFmpeg | macOS | `eugeneware/ffmpeg-static` | **pinned** tag `b6.1.1` (FFmpeg 6.1.1) | **pinned** SHA-256s in the engine source |
 
-> **FFmpeg note (decision needed — D1).** The official FFmpeg GitHub repo (`FFmpeg/FFmpeg`) is a source mirror: it has version tags but **publishes no prebuilt binaries**. Options:
-> - **(Recommended)** Download from **`yt-dlp/FFmpeg-Builds`** (GitHub releases, maintained by the yt-dlp team, includes patches yt-dlp relies on) for Windows and Linux, verified with its `checksums.sha256`. For macOS, which that project doesn't build, use a pinned macOS build source chosen in M1.
-> - Use **`BtbN/FFmpeg-Builds`** (Windows/Linux) — widely used, same macOS gap.
-> - Compare against official `FFmpeg/FFmpeg` tags for "is there a new FFmpeg version?" but still download from one of the build projects above.
+yt-dlp assets: `yt-dlp.exe` / `yt-dlp_arm64.exe` (Windows), `yt-dlp_macos` (macOS, universal), `yt-dlp_linux` / `yt-dlp_linux_aarch64` (Linux).
+FFmpeg assets: `ffmpeg-master-latest-{win64,winarm64}-gpl.zip`, `ffmpeg-master-latest-{linux64,linuxarm64}-gpl.tar.xz`, `{ffmpeg,ffprobe}-darwin-{x64,arm64}.gz`.
+
+> **FFmpeg sources (decision D1, decided in M1).** The official `FFmpeg/FFmpeg` repo publishes no binaries. `yt-dlp/FFmpeg-Builds` is maintained by the yt-dlp team and includes the patches yt-dlp relies on, but has no macOS builds. The macOS source (`eugeneware/ffmpeg-static`) publishes no checksum files, so its SHA-256s are pinned in the engine and macOS FFmpeg only changes with a DropVid release — it is never installed unverified. Its pinned build is FFmpeg 6.1.1; this is fine for merging streams, which is all DropVid uses FFmpeg for. Revisit if a macOS source with published checksums appears.
 >
-> Unlike yt-dlp, FFmpeg rarely needs updating for YouTube to keep working, so a check failure for FFmpeg should never block a download.
+> All downloads must stay on HTTPS to `github.com` or `*.githubusercontent.com`, including redirects.
 
-### 6.5 Settings
+## 6.5 Settings
 
 Download folder (default: OS Downloads folder), default quality, container preference (MP4/MKV), audio-only format (M4A/MP3), max concurrent downloads, auto-start on drop, theme (system/light/dark). Stored as a TOML/JSON file in the app config directory.
 
@@ -176,8 +177,8 @@ Download folder (default: OS Downloads folder), default quality, container prefe
 
 | ID | Risk | Mitigation |
 |----|------|------------|
-| R1 | GitHub API unauthenticated limit (60 req/h per IP) hit by heavy users or shared IPs, since checks run before *every* download. | ETag conditional requests; one shared check across concurrent jobs; fail-open (EN-5); fall back to the `releases/latest` redirect on github.com (no API quota) to read the latest tag. |
-| R2 | No official FFmpeg binaries (see D1). | Use yt-dlp/FFmpeg-Builds + verified checksums; pick a macOS source in M1. |
+| R1 | GitHub API unauthenticated limit (60 req/h per IP) hit by heavy users or shared IPs, since checks run before *every* download. | **Resolved in M1:** the REST API isn't used at all (EN-4); one shared check across concurrent jobs (EN-6); fail-open on 403/429 (EN-5). |
+| R2 | No official FFmpeg binaries (see D1). | yt-dlp/FFmpeg-Builds with published checksums on Windows/Linux; pinned, checksum-verified build on macOS (§6.4). |
 | R3 | Drag-and-drop behaves differently per OS webview (WebView2, WKWebView, WebKitGTK); some don't expose `text/uri-list` during dragover. | Prototype detection on all three in M2 before building the rest of the UI; fall back to treating any `text/plain` drag as "maybe a link". |
 | R4 | macOS Gatekeeper / Windows SmartScreen block downloaded binaries. | Remove quarantine attribute after verification on macOS; document SmartScreen behavior; sign the app itself in M6. |
 | R5 | YouTube breaks yt-dlp between releases. | That's the reason for update-before-download; surface "update available but not yet released" errors clearly. |
@@ -187,10 +188,10 @@ Download folder (default: OS Downloads folder), default quality, container prefe
 
 | ID | Decision | Recommendation |
 |----|----------|----------------|
-| D1 | FFmpeg binary source | yt-dlp/FFmpeg-Builds (Win/Linux) + chosen macOS source |
+| D1 | FFmpeg binary source | **Decided (M1):** yt-dlp/FFmpeg-Builds (Win/Linux), pinned eugeneware/ffmpeg-static b6.1.1 (macOS) — see §6.4 |
 | D2 | Frontend framework | **Decided (M0):** SvelteKit in SPA mode (adapter-static), TypeScript |
 | D3 | Bundle tools in installer vs. fetch on first run | Fetch on first run (keeps installer small, always current) |
-| D4 | Version-compare strategy for yt-dlp (date tags like `2026.12.01`) | Compare tags as dotted dates; treat any differing tag that's newer by release date as an update |
+| D4 | Version-compare strategy | **Decided (M1):** no version comparison — update when the published SHA-256 differs from the installed one (EN-2). Versions shown to users come from running `yt-dlp --version` / `ffmpeg -version`. |
 
 ## 12. Future (post-v1)
 

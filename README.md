@@ -8,7 +8,7 @@ v1 supports YouTube. Built with Rust and [Tauri v2](https://tauri.app) + SvelteK
 
 ## Development
 
-Prerequisites: Rust (stable, ≥ 1.85), Node.js 22, and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your OS.
+Prerequisites: Rust (stable, ≥ 1.89), Node.js 22, and the [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your OS.
 
 ```bash
 cd app && npm install                  # frontend deps

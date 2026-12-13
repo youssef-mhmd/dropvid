@@ -5,7 +5,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 | # | Milestone | Outcome |
 |---|-----------|---------|
 | M0 ✅ | Project skeleton | Workspace builds, CI green on 3 OSes |
-| M1 | Engine: tool manager & updater | Engine installs/updates yt-dlp + FFmpeg from GitHub, verified |
+| M1 ✅ | Engine: tool manager & updater | Engine installs/updates yt-dlp + FFmpeg from GitHub, verified |
 | M2 | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
 | M3 | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
 | M4 | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
@@ -28,22 +28,24 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Verified locally on Linux (tests, clippy, app window under Xvfb). macOS and Windows are covered by the CI matrix.
 
-## M1 — Engine: tool manager & updater
+## M1 — Engine: tool manager & updater ✅
 
 **Goal:** the engine owns yt-dlp and FFmpeg and keeps them current (EN-1…EN-8, §6.4).
 
-- [ ] Resolve FFmpeg source (D1), including macOS.
-- [ ] `tools` module: app data paths, `manifest.json` read/write, per-OS asset names.
-- [ ] `updater` module: GitHub `releases/latest` client with ETag, `User-Agent`, 5 s timeout.
-- [ ] Download to temp → SHA-256 verify against `SHA2-256SUMS` / `checksums.sha256` → chmod → atomic replace (EN-3).
-- [ ] Fail-open behavior and typed result: `UpToDate | Updated{from,to} | CheckFailed{reason} | NotInstalled` (EN-5).
-- [ ] Single-flight lock so concurrent callers share one check (EN-6); never swap a binary in use.
-- [ ] macOS: clear quarantine attribute after verification (R4).
-- [ ] Version compare for yt-dlp date tags (D4).
-- [ ] Tests: version compare, manifest round-trip, checksum mismatch rejects, rate-limit/offline paths (mock HTTP server, e.g. `wiremock`).
-- [ ] `dropvid-cli engine status` / `engine update` commands.
+- [x] Resolve FFmpeg source (D1), including macOS → yt-dlp/FFmpeg-Builds; pinned + checksum-verified build on macOS.
+- [x] `tools` module: tool catalog per platform, `manifest.json` (atomic write, corrupt → reinstall), version dirs.
+- [x] `updater` module: release client over plain `github.com` URLs (no REST API, so no rate-limit quota or ETag needed), `User-Agent`, 5 s check timeout, HTTPS + host allow-list enforced on every redirect.
+- [x] Download while hashing → SHA-256 verify against `SHA2-256SUMS` / `checksums.sha256` → extract only needed files (zip / tar.xz / gz) → chmod → new version dir → atomic manifest switch (EN-3).
+- [x] Fail-open behavior and typed result: `UpToDate | Updated{from,to} | CheckFailed | UpdateFailed`; `ToolMissing` error only when nothing is installed (EN-5).
+- [x] Single-flight lock so concurrent callers share one check (EN-6); never delete a version in use (leases + side-by-side installs).
+- [x] macOS: clear quarantine attribute after verification (R4) — best effort.
+- [x] Version compare (D4) → replaced by SHA-256 comparison; display version read from the binaries.
+- [x] Tests: catalog, manifest round-trip/corruption, archive extraction, checksum parsing, URL allow-list, tag parsing; integration tests against a mock GitHub (wiremock): fresh install, new release, in-use version kept, checksum mismatch, offline, 429, single-flight, refused redirect, progress events. One `#[ignore]` test against real GitHub.
+- [x] `dropvid-cli engine status` / `engine update` commands.
 
 **Done when:** on a clean machine, `dropvid-cli engine update` installs both tools; running it again reports up to date; a tampered checksum aborts the update and keeps the old binary.
+
+> Verified on Linux x86_64 against real GitHub (yt-dlp 2026.12.12, FFmpeg N-129943). The tamper case is covered by the integration tests. macOS/Windows install paths are covered by unit tests and CI, not yet by a real install.
 
 ## M2 — Engine: YouTube provider & download jobs
 

@@ -17,8 +17,10 @@ crates/dropvid-engine/   Rust lib, no Tauri dependency
   src/paths.rs           data/bin/log/config dirs
   src/logging.rs         tracing → daily-rotated file
   src/error.rs           engine Error type (thiserror)
-  (M1) src/tools/        manifest.json, binary paths, per-OS asset names
-  (M1) src/updater/      GitHub release check, download, SHA-256 verify, atomic swap
+  src/platform.rs        OS/arch detection
+  src/tools/             catalog.rs (asset per platform, D1 sources), manifest.rs, store.rs (version dirs, leases, GC)
+  src/updater/           mod.rs (Updater: check → install, single-flight, fail-open), github.rs (release client,
+                         URL allow-list), checksums.rs, archive.rs (zip / tar.xz / gz extraction)
   (M2) src/providers/    Provider trait + YouTubeProvider
   (M2) src/jobs/         queue, yt-dlp process spawning, progress parsing, cancel
 crates/dropvid-cli/      thin CLI over the engine, for testing without the UI
@@ -36,7 +38,9 @@ cargo build --workspace
 cargo test --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo run -p dropvid-cli -- paths              # engine without the UI
+cargo run -p dropvid-cli -- engine status       # installed yt-dlp/FFmpeg
+cargo run -p dropvid-cli -- engine update       # check GitHub + install (real network)
+cargo test -p dropvid-engine --test updater -- --ignored   # real-GitHub install test
 cd app && npm run tauri dev                    # run the app
 cd app && npm run lint && npm run check        # Prettier + svelte-check
 ```
@@ -49,9 +53,10 @@ Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates
 
 ### Engine
 - The engine must stay UI-agnostic: no Tauri types in `dropvid-engine`. The app talks to it through commands/events in `app/src-tauri`.
-- **Every download calls the updater first.** Don't add a code path that spawns yt-dlp without it. Update checks are **fail-open**: offline/rate-limited → continue with installed binaries and report it; only "not installed at all" is fatal.
+- **Every download calls the updater first.** Binary paths come only from `Updater::ensure_ready()` (a `ToolLease`); hold the lease for the whole job and don't build tool paths any other way. Update checks are **fail-open**: offline/rate-limited → continue with installed binaries and report it; only "not installed at all" is fatal.
 - Only use the managed binaries in the app data dir. Never fall back to yt-dlp/FFmpeg on `PATH`.
-- Only download binaries from the allow-listed repos in PRD §6.4, over HTTPS, and **verify SHA-256 before making anything executable**. Replace binaries atomically; never while a job is using them.
+- Only download binaries from the repos in PRD §6.4 (`tools/catalog.rs`), over HTTPS to github.com / *.githubusercontent.com, and **verify SHA-256 before unpacking or making anything executable**. New versions go in a new version dir; never modify or delete a leased one.
+- Release checks use plain github.com URLs (redirect of `releases/latest/download/…`), not the REST API.
 - Spawn yt-dlp with `--no-update` (DropVid owns updates), `--ffmpeg-location <managed>`, `--no-playlist`, and put `--` before the URL. Pass args as a vector — never through a shell.
 - New sites = a new `Provider` implementation. Don't hard-code YouTube checks outside `providers/youtube.rs`.
 

@@ -52,6 +52,16 @@ impl Paths {
         self.data_dir.join("bin")
     }
 
+    /// `manifest.json` describing the installed tools.
+    pub fn manifest_path(&self) -> PathBuf {
+        self.bin_dir().join("manifest.json")
+    }
+
+    /// Scratch space for downloads; on the same volume as `bin/` so installs can rename.
+    pub fn staging_dir(&self) -> PathBuf {
+        self.bin_dir().join(".staging")
+    }
+
     pub fn log_dir(&self) -> PathBuf {
         self.data_dir.join("logs")
     }
