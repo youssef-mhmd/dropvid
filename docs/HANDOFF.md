@@ -52,7 +52,23 @@ Left:
 - Linux and macOS runs; then version `0.4.0` (Cargo.toml, app/package.json, tauri.conf.json), and the
   maintainer tags `v0.4`.
 
+## v0.5 — queue, settings, errors (in progress)
+
+Done (see `docs/MILESTONES.md` § v0.5): download queue (`jobs/queue.rs`, default 2, 1–4), friendly yt-dlp
+errors (`jobs/errors.rs`), settings file (`settings.rs`) with a Settings screen (folder picker, defaults,
+downloads at once, auto-start → pending cards, theme, versions + Check now, Open logs). CI is green on
+Windows, macOS and Linux, including the queue integration tests.
+
+Left:
+- Hand checks in the app: five links at once (2 run, 3 wait), cancel one, a private video, theme
+  switch (window theme → `prefers-color-scheme`), folder picker, settings after restart.
+- v0.4 leftovers: Cancel check on Windows; Linux/macOS app runs.
+- Then versions `0.4.0` / `0.5.0` and the maintainer's tags.
+
 ## Gotchas learned so far
+
+- `tests/jobs.rs` is Unix-only (fake yt-dlp is a shell script) and doesn't compile on Windows: changes to it
+  are first checked by CI. Pushing again cancels the running CI for this branch.
 
 - WebView2: a Chrome link drag also carries `Files` (a `.url` shortcut) — link types must win over
   `Files`. A file-only drag gets `dropEffect = "none"`, so no `drop` event fires for it.

@@ -22,18 +22,22 @@ crates/dropvid-engine/   Rust lib, no Tauri dependency
   src/tools/             catalog.rs (asset per platform, D1 sources), manifest.rs, store.rs (version dirs, leases, GC)
   src/updater/           mod.rs (Updater: check → install, single-flight, fail-open), github.rs (release client,
                          URL allow-list), checksums.rs, archive.rs (zip / tar.xz / gz extraction)
-  src/engine.rs          Engine: validate(text) + download(url, options) → JobHandle
+  src/engine.rs          Engine: validate(text) + download(url, options) → JobHandle, status(), set_max_concurrent()
+  src/settings.rs        Settings (§6.5) → config/settings.json
   src/providers/         mod.rs (Provider trait, Registry, URL extraction), youtube.rs (all YouTube URL rules)
-  src/jobs/              mod.rs (job runner, events), options.rs (quality → yt-dlp args), progress.rs (output
-                         parser), output.rs (file names, collisions), process.rs (spawn, kill process tree)
+  src/jobs/              mod.rs (job runner, events), queue.rs (FIFO slots, DL-6), options.rs (quality → yt-dlp
+                         args), progress.rs (output parser), errors.rs (yt-dlp error → plain message, DL-7),
+                         output.rs (file names, collisions), process.rs (spawn, kill process tree)
   tests/                 updater.rs + jobs.rs (mock GitHub + fake yt-dlp), e2e.rs (#[ignore], real tools)
 crates/dropvid-cli/      thin CLI over the engine, for testing without the UI
 app/                     Tauri v2 app
   src/                   SvelteKit UI (SPA, TypeScript, Svelte 5 runes)
     lib/drag/            intent.ts (types → class), payload.ts (drop data → text/files), dropzone.ts (state → view)
     lib/DropZone.svelte  drag/drop/paste handling; lib/DragInspector.svelte (Ctrl+Shift+D) records drag data
-    lib/engine.ts        typed wrappers for Tauri commands
-  src-tauri/             Rust shell: commands/events bridging UI ↔ engine
+    lib/engine.ts        typed wrappers for Tauri commands and events (keep in step with src-tauri)
+    lib/downloads.ts     download list state (pure, tested); lib/engineStatus.ts footer/first-run wording
+    lib/*.svelte         DownloadCard, FirstRun, SettingsPanel, ChoicePicker
+  src-tauri/             Rust shell: downloads.rs, updates.rs, settings.rs (commands + events), lib.rs (setup)
 docs/                    PRD, milestones, spikes/, HANDOFF.md (current state for the next agent)
 ```
 
@@ -71,6 +75,7 @@ Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates
 - Release checks use plain github.com URLs (redirect of `releases/latest/download/…`), not the REST API.
 - Spawn yt-dlp with `--ignore-config`, `--no-update` (DropVid owns updates), `--ffmpeg-location <managed>`, `--no-playlist`, and put `--` before the URL (`jobs/options.rs`). Pass args as a vector — never through a shell.
 - yt-dlp prints our `[dropvid:*]` marker lines on **both** stdout (download progress, info, file) and stderr (post-processing); parse both.
+- Jobs take their place in the download queue in `Engine::download`, before spawning, so order follows requests. Queued jobs check for updates only when they get a slot.
 - Each job works in its own `.dropvid-*` folder inside the output folder; only the finished file leaves it. Never move a file whose reported path is outside that folder.
 - New sites = a new `Provider` implementation. Don't hard-code YouTube checks outside `providers/youtube.rs`.
 

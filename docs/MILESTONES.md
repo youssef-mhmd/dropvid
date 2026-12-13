@@ -11,7 +11,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 | v0.2 ✅ | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
 | v0.3 ✅ | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
 | v0.4 🟡 in progress | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
-| v0.5 | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
+| v0.5 🟡 in progress | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
 | v1.0 | Hardening & release | Signed installers, perf targets met, docs |
 
 ---
@@ -100,7 +100,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 - [x] Tauri events: `download://progress`, `download://info`, `download://done`, `download://error`, `download://cancelled`, `engine://status` (update activity + the report of every check). Shapes pinned by Rust unit tests and mirrored in `app/src/lib/engine.ts`.
 - [x] First-run install screen (EN-7) — `FirstRun.svelte`, with retry.
 - [x] Download card (title, thumbnail, duration) → stage + progress bar with size/speed/ETA → done with "Open file" / "Show in folder"; failure message with "Details"; cancel; retry (DL-1, DL-3, DL-7, DL-8) — `DownloadCard.svelte`, `downloads.ts`.
-  - Quality and Format pickers sit under the drop zone and apply to the next drop: Best / 1080p / 720p / Audio only, and MP4 / MKV (video) or M4A / MP3 (audio). Kept in localStorage until the v0.5 settings file — `choice.ts`. A per-card picker *before* the download starts (DL-2 with auto-start off) needs the auto-start setting: v0.5.
+  - Quality and Format pickers sit under the drop zone and apply to the next drop: Best / 1080p / 720p / Audio only, and MP4 / MKV (video) or M4A / MP3 (audio). Since v0.5 they edit the saved defaults in the settings file — `ChoicePicker.svelte`, `choice.ts`.
 - [x] Footer engine status incl. "Updating…" and "Offline — using …" notices — `engineStatus.ts`.
 - [x] Running downloads are cancelled on app exit, with up to 3 s to kill processes and clean up (early part of NF-3).
 
@@ -110,13 +110,15 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 ## v0.5 — Queue, settings, error handling
 
-- [ ] Download queue with configurable concurrency (default 2) and per-item cancel (DL-6).
-- [ ] Settings screen + persistence (§6.5), including installed tool versions and "Check now" (EN-8).
-- [ ] yt-dlp error → friendly message mapping with "Details" raw log (DL-7).
-- [ ] Graceful app exit: kill children, clean partials (NF-3).
-- [ ] Integration tests for queue ordering, cancel mid-download, update-during-queue.
+- [x] Download queue with configurable concurrency (default 2, 1–4, changeable while running) and per-item cancel (DL-6) — `jobs/queue.rs`. FIFO in request order; jobs queue *before* their update check, so a job that waited still checks GitHub; a queued job shows "Waiting for a free slot…"; cancelling it just leaves the line.
+- [x] Settings screen + persistence (§6.5), including installed tool versions and "Check now" (EN-8) — `settings.rs` (engine: `config/settings.json`, atomic, corrupt → defaults), `app/src-tauri/src/settings.rs`, `SettingsPanel.svelte`. Download folder (native picker), default quality/format, downloads at once, auto-start (off → pending card with its own quality/format and Start, DL-2), theme, "Open logs" (NF-7).
+- [x] yt-dlp error → friendly message mapping with "Details" raw log (DL-7) — `jobs/errors.rs`: private, region, age-restricted, members-only, bot check, copyright, removed, premiere, format, 429, disk full, network, extractor breakage; unknown errors keep the message without the `[extractor] id:` prefix.
+- [x] Graceful app exit: running and queued jobs are cancelled, with up to 3 s to kill processes and delete job folders (NF-3) — done in v0.4, covers the queue.
+- [x] Integration tests for queue ordering, cancel mid-download, update-during-queue — `tests/jobs.rs` (fake yt-dlp, Unix; green on Linux and macOS CI) plus cross-platform unit tests in `queue.rs`. The macOS run caught a real bug: jobs joined the queue from their spawned task, so order followed task scheduling; fixed by joining in `Engine::download`.
 
 **Done when:** 5 links dropped in a row download 2 at a time, one can be cancelled cleanly, a private video shows "Video is private", and settings survive a restart.
+
+> Covered by automated tests (queue order and limits, cancel while queued and mid-download, "Video is private", settings round-trip). Still to check by hand in the app: the five-link run, theme switching, the folder picker, and settings after a restart.
 
 ## v1.0 — Hardening & release
 
