@@ -12,7 +12,18 @@ export type Phase =
   | { name: "result"; tone: Tone; message: string; detail?: string };
 
 export type Icon =
-  "download" | "link" | "question" | "block" | "spinner" | "check" | "alert";
+  | "download"
+  | "link"
+  | "question"
+  | "block"
+  | "spinner"
+  | "check"
+  | "alert"
+  | "x"
+  | "folder"
+  | "play"
+  | "retry"
+  | "film";
 
 export interface View {
   /** Big line in the drop zone. */

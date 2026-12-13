@@ -1,6 +1,7 @@
 /** Typed wrappers around the Tauri commands in `src-tauri/src/lib.rs`. */
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export type MediaKind =
   "video" | "playlist" | "channel" | "live" | "not_a_video";
@@ -33,4 +34,145 @@ export type AppInfo = { app: string; engine: string };
 
 export function appInfo(): Promise<AppInfo> {
   return invoke<AppInfo>("app_info");
+}
+
+// ---- Engine status and updates (src-tauri/src/updates.rs) ----
+
+export type ToolId = "yt-dlp" | "ffmpeg";
+
+/** Mirrors `dropvid_engine::updater::EngineStatus`. */
+export type EngineStatus = {
+  ready: boolean;
+  tools: { tool: ToolId; version: string | null }[];
+};
+
+/** Mirrors `ToolOutcome` (flattened into `ToolReport`). */
+export type ToolReport = { tool: ToolId } & (
+  | { status: "up_to_date"; version: string }
+  | { status: "updated"; from: string | null; to: string }
+  | { status: "check_failed"; version: string; reason: string }
+  | { status: "update_failed"; version: string; reason: string }
+);
+
+export type UpdateReport = { tools: ToolReport[] };
+
+/** Mirrors `dropvid_engine::updater::UpdateEvent`. */
+export type UpdateEvent =
+  | { kind: "checking"; tool: ToolId }
+  | {
+      kind: "downloading";
+      tool: ToolId;
+      asset: string;
+      downloaded: number;
+      total: number | null;
+    }
+  | { kind: "installing"; tool: ToolId }
+  | ({ kind: "finished" } & ToolReport);
+
+/** Payload of `engine://status`. */
+export type EngineEvent =
+  | { type: "activity"; event: UpdateEvent }
+  | { type: "report"; report: UpdateReport; status: EngineStatus };
+
+export function engineStatus(): Promise<EngineStatus> {
+  return invoke<EngineStatus>("engine_status");
+}
+
+/** Checks GitHub and installs updates. Rejects with a message string. */
+export function engineUpdate(): Promise<UpdateReport> {
+  return invoke<UpdateReport>("engine_update");
+}
+
+export function onEngineEvent(
+  handler: (e: EngineEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<EngineEvent>("engine://status", (e) => handler(e.payload));
+}
+
+// ---- Downloads (src-tauri/src/downloads.rs) ----
+
+export type Quality = "best" | "1080p" | "720p" | "audio";
+
+export type Stage =
+  | "checking_updates"
+  | "fetching_info"
+  | "downloading_video"
+  | "downloading_audio"
+  | "downloading"
+  | "merging"
+  | "converting"
+  | "processing";
+
+/** Mirrors `dropvid_engine::jobs::Progress`. */
+export type Progress = {
+  stage: Stage;
+  percent: number | null;
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  /** Bytes per second. */
+  speed: number | null;
+  /** Seconds. */
+  eta: number | null;
+};
+
+/** Mirrors `dropvid_engine::jobs::VideoInfo` (fields the UI uses). */
+export type VideoInfo = {
+  id?: string | null;
+  title?: string | null;
+  /** Seconds. */
+  duration?: number | null;
+  thumbnail?: string | null;
+  uploader?: string | null;
+  channel?: string | null;
+};
+
+export type Failure = {
+  kind: "engine_unavailable" | "unsupported" | "download" | "file_system";
+  message: string;
+  details: string | null;
+};
+
+/** `download://*` events, tagged here by event name. */
+export type DownloadEvent =
+  | { type: "progress"; id: number; stage: Stage; progress: Progress | null }
+  | { type: "info"; id: number; info: VideoInfo }
+  | { type: "done"; id: number; path: string }
+  | { type: "error"; id: number; failure: Failure }
+  | { type: "cancelled"; id: number };
+
+export type Started = { id: number; url: string; output_dir: string };
+
+/** Starts a download. Rejects with a message string. */
+export function startDownload(
+  text: string,
+  quality: Quality,
+): Promise<Started> {
+  return invoke<Started>("start_download", { text, quality });
+}
+
+export function cancelDownload(id: number): Promise<void> {
+  return invoke("cancel_download", { id });
+}
+
+export function openFile(id: number): Promise<void> {
+  return invoke("open_file", { id });
+}
+
+export function showInFolder(id: number): Promise<void> {
+  return invoke("show_in_folder", { id });
+}
+
+/** Subscribes to every `download://*` event; resolves to one unlisten function. */
+export async function onDownloadEvent(
+  handler: (e: DownloadEvent) => void,
+): Promise<UnlistenFn> {
+  const types = ["progress", "info", "done", "error", "cancelled"] as const;
+  const unlisten = await Promise.all(
+    types.map((type) =>
+      listen<Omit<DownloadEvent, "type">>(`download://${type}`, (e) =>
+        handler({ type, ...e.payload } as DownloadEvent),
+      ),
+    ),
+  );
+  return () => unlisten.forEach((u) => u());
 }

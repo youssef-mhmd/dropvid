@@ -23,7 +23,14 @@
   import { acceptsDrop, classifyDrag } from "./drag/intent";
   import { readPayload } from "./drag/payload";
 
-  let { onlink }: { onlink?: (link: SupportedLink) => void } = $props();
+  let {
+    onlink,
+    compact = false,
+  }: {
+    onlink?: (link: SupportedLink) => void;
+    /** Smaller drop zone, used when the download list is showing. */
+    compact?: boolean;
+  } = $props();
 
   let phase = $state<Phase>({ name: "idle" });
   const v = $derived(view(phase));
@@ -227,7 +234,7 @@
   onkeydown={onKeyDown}
 />
 
-<section class="canvas" aria-label="Drop zone">
+<section class="canvas" aria-label="Drop zone" data-compact={compact || null}>
   <div
     class="card"
     bind:this={card}
@@ -268,6 +275,15 @@
     background-size: 14px 14px;
     background-position: 7px 7px;
     overflow: hidden;
+  }
+
+  .canvas[data-compact] {
+    flex: none;
+    padding: 12px;
+  }
+  [data-compact] .card {
+    min-height: 9rem;
+    padding: 16px;
   }
 
   .card {

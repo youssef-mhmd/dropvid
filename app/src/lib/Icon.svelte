@@ -10,6 +10,11 @@
   import check from "@phosphor-icons/core/fill/check-circle-fill.svg?raw";
   import alert from "@phosphor-icons/core/fill/warning-circle-fill.svg?raw";
   import spinner from "@phosphor-icons/core/bold/circle-notch-bold.svg?raw";
+  import x from "@phosphor-icons/core/bold/x-bold.svg?raw";
+  import folder from "@phosphor-icons/core/bold/folder-open-bold.svg?raw";
+  import play from "@phosphor-icons/core/bold/play-bold.svg?raw";
+  import retry from "@phosphor-icons/core/bold/arrow-clockwise-bold.svg?raw";
+  import film from "@phosphor-icons/core/bold/film-strip-bold.svg?raw";
 
   const svgs: Record<Icon, string> = {
     download,
@@ -19,6 +24,11 @@
     check,
     alert,
     spinner,
+    x,
+    folder,
+    play,
+    retry,
+    film,
   };
 
   let { name, size = 23 }: { name: Icon; size?: number } = $props();
