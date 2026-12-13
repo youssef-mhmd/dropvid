@@ -1,5 +1,5 @@
 <!--
-  One download: thumbnail, title, duration, progress, then "Open file" /
+  One download row: thumbnail, title, duration, progress, then "Open" /
   "Show in folder" when done (PRD DL-1, DL-3, DL-7, DL-8). State is shown with
   text and icons, not color alone (UI-8).
 -->
@@ -57,7 +57,7 @@
         onerror={() => (thumbFailed = true)}
       />
     {:else}
-      <Icon name="film" size={20} />
+      <Icon name="film" size={22} />
     {/if}
     {#if duration}<span class="duration">{duration}</span>{/if}
   </div>
@@ -68,10 +68,14 @@
     <p class="status">
       {#if item.state === "done"}<Icon name="check" size={14} />{/if}
       {#if item.state === "failed"}<Icon name="alert" size={14} />{/if}
-      <span>{statusLine(item)}</span>
+      {#if item.state === "active" && item.stage === "queued"}<Icon
+          name="clock"
+          size={14}
+        />{/if}
+      <span title={statusLine(item)}>{statusLine(item)}</span>
     </p>
 
-    {#if item.state === "active"}
+    {#if item.state === "active" && item.stage !== "queued"}
       <div
         class="bar"
         role="progressbar"
@@ -97,65 +101,72 @@
         <pre class="details">{item.failure.details}</pre>
       {/if}
     {/if}
-
-    {#if item.state === "pending" && item.choice}
-      <div class="choice">
-        <ChoicePicker value={item.choice} onchange={onchoice} compact />
-      </div>
-    {/if}
-
-    <div class="actions">
-      {#if item.state === "pending"}
-        <button class="btn primary" onclick={onstart}>
-          <Icon name="download" size={14} /> Start
-        </button>
-      {:else if item.state === "active"}
-        <button class="btn" onclick={oncancel}>
-          <Icon name="x" size={14} /> Cancel
-        </button>
-      {:else if item.state === "done"}
-        <button class="btn primary" onclick={onopen}>
-          <Icon name="play" size={14} /> Open
-        </button>
-        <button class="btn" onclick={onreveal}>
-          <Icon name="folder" size={14} /> Show in folder
-        </button>
-      {:else}
-        <button class="btn" onclick={onretry}>
-          <Icon name="retry" size={14} /> Retry
-        </button>
-      {/if}
-    </div>
   </div>
 
-  {#if item.state !== "active"}
-    <button
-      class="dismiss"
-      aria-label="Remove from list"
-      title="Remove from list"
-      onclick={ondismiss}
-    >
-      <Icon name="x" size={14} />
-    </button>
-  {/if}
+  <div class="side">
+    {#if item.state === "pending" && item.choice}
+      <ChoicePicker value={item.choice} onchange={onchoice} compact />
+    {/if}
+    {#if item.state === "pending"}
+      <button class="btn primary" onclick={onstart}>
+        <Icon name="download" size={14} /> Start
+      </button>
+    {:else if item.state === "active"}
+      <button class="btn" onclick={oncancel}>
+        <Icon name="x" size={14} /> Cancel
+      </button>
+    {:else if item.state === "done"}
+      <button class="btn" onclick={onreveal}>
+        <Icon name="folder" size={14} /> Show in folder
+      </button>
+      <button class="btn primary" onclick={onopen}>
+        <Icon name="play" size={14} /> Open
+      </button>
+    {:else}
+      <button class="btn" onclick={onretry}>
+        <Icon name="retry" size={14} /> Retry
+      </button>
+    {/if}
+    {#if item.state !== "active"}
+      <button
+        class="dismiss"
+        aria-label="Remove from list"
+        title="Remove from list"
+        onclick={ondismiss}
+      >
+        <Icon name="x" size={16} />
+      </button>
+    {/if}
+  </div>
 </li>
 
 <style>
+  /* A row in the list: thumbnail, text, actions on the right. When the list is
+     narrow the actions move under the text (container query on .list). */
   .item {
-    position: relative;
-    display: flex;
-    gap: 12px;
-    padding: 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    box-shadow: var(--shadow-sm);
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr) auto;
+    grid-template-areas: "thumb body side";
+    align-items: center;
+    column-gap: 16px;
+    padding: 12px 14px 12px 12px;
     animation: enter 220ms var(--ease-out);
+    transition: background-color 120ms;
   }
-  .item[data-state="pending"] {
-    border-style: dashed;
-    border-color: var(--border-strong);
-    box-shadow: none;
+  .item:hover {
+    background: var(--fill-hover);
+  }
+  @container list (max-width: 620px) {
+    .item {
+      grid-template-columns: 128px minmax(0, 1fr);
+      grid-template-areas:
+        "thumb body"
+        "thumb side";
+      row-gap: 10px;
+    }
+    .side {
+      justify-self: start;
+    }
   }
   @keyframes enter {
     from {
@@ -165,15 +176,14 @@
   }
 
   .thumb {
+    grid-area: thumb;
     position: relative;
-    flex: none;
     display: grid;
     place-items: center;
-    align-self: flex-start;
-    width: 112px;
+    align-self: start;
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    border-radius: 7px;
+    border-radius: 8px;
     background: var(--surface-2);
     color: var(--text-2);
   }
@@ -184,8 +194,8 @@
   }
   .duration {
     position: absolute;
-    right: 4px;
-    bottom: 4px;
+    right: 5px;
+    bottom: 5px;
     padding: 0 5px;
     border-radius: 4px;
     background: rgb(0 0 0 / 0.72);
@@ -197,13 +207,12 @@
   }
 
   .body {
-    flex: 1;
+    grid-area: body;
     min-width: 0;
-    padding-right: 22px;
   }
   .title {
     margin: 0;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 600;
     line-height: 1.35;
     color: var(--text-1);
@@ -215,8 +224,8 @@
     overflow-wrap: anywhere;
   }
   .channel {
-    margin: 1px 0 0;
-    font-size: 0.75rem;
+    margin: 2px 0 0;
+    font-size: 0.8125rem;
     color: var(--text-2);
     white-space: nowrap;
     overflow: hidden;
@@ -225,9 +234,9 @@
   .status {
     display: flex;
     align-items: center;
-    gap: 5px;
-    margin: 4px 0 0;
-    font-size: 0.75rem;
+    gap: 6px;
+    margin: 6px 0 0;
+    font-size: 0.8125rem;
     color: var(--text-2);
     font-variant-numeric: tabular-nums;
   }
@@ -248,6 +257,7 @@
 
   .bar {
     position: relative;
+    max-width: 32rem;
     height: 4px;
     margin-top: 8px;
     overflow: hidden;
@@ -272,32 +282,29 @@
     }
   }
 
-  .choice {
+  .side {
+    grid-area: side;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
     font-size: 0.8125rem;
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
   }
   .btn {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 26px;
-    padding: 0 10px;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--surface);
+    box-shadow: var(--shadow-sm);
     color: var(--text-1);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 500;
+    white-space: nowrap;
     cursor: default;
     transition: background-color 120ms;
   }
@@ -318,27 +325,24 @@
     border: none;
     background: none;
     color: var(--accent-text);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     cursor: default;
   }
   .link:hover {
     text-decoration: underline;
   }
   .dismiss {
-    position: absolute;
-    top: 6px;
-    right: 6px;
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 30px;
+    height: 30px;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: none;
     color: var(--text-2);
   }
   .dismiss:hover {
-    background: var(--fill-hover);
+    background: var(--fill-press);
     color: var(--text-1);
   }
   .details {
@@ -349,7 +353,7 @@
     border-radius: 6px;
     background: var(--surface-2);
     font-family: var(--font-mono);
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;

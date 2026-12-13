@@ -33,7 +33,10 @@ export type Icon =
   | "logs"
   | "sun"
   | "moon"
-  | "monitor";
+  | "monitor"
+  | "all"
+  | "active"
+  | "clock";
 
 export interface View {
   /** Big line in the drop zone. */

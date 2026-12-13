@@ -5,9 +5,11 @@ import {
   announcement,
   apply,
   barPercent,
+  counts,
   fileName,
   formatBytes,
   formatDuration,
+  matches,
   newItem,
   newPending,
   remove,
@@ -181,5 +183,29 @@ describe("formatting", () => {
   it("takes the file name from Windows and Unix paths", () => {
     expect(fileName("C:\\a\\b\\v.mp4")).toBe("v.mp4");
     expect(fileName("/home/me/v (1).mkv")).toBe("v (1).mkv");
+  });
+});
+
+describe("filters", () => {
+  const choice = {
+    quality: "best",
+    container: "mp4",
+    audioFormat: "m4a",
+  } as const;
+  const active = newItem(1, "u1");
+  const pending = newPending(-1, "u2", choice);
+  const done = { ...newItem(2, "u3"), state: "done" as const };
+  const failed = { ...newItem(3, "u4"), state: "failed" as const };
+  const cancelled = { ...newItem(4, "u5"), state: "cancelled" as const };
+  const items = [active, pending, done, failed, cancelled];
+
+  it("counts each view", () => {
+    expect(counts(items)).toEqual({ all: 5, active: 2, done: 1, failed: 1 });
+  });
+
+  it("shows cancelled items only under all", () => {
+    expect(matches(cancelled, "all")).toBe(true);
+    expect(matches(cancelled, "failed")).toBe(false);
+    expect(matches(pending, "active")).toBe(true);
   });
 });

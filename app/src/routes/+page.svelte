@@ -7,6 +7,7 @@
   import FirstRun from "$lib/FirstRun.svelte";
   import Icon from "$lib/Icon.svelte";
   import SettingsPanel from "$lib/SettingsPanel.svelte";
+  import Sidebar from "$lib/Sidebar.svelte";
   import TitleBar from "$lib/TitleBar.svelte";
   import {
     BACKLOG_MAX,
@@ -14,11 +15,14 @@
     addWithBacklog,
     announcement,
     apply,
+    counts,
+    matches,
     newItem,
     newPending,
     fileName,
     remove,
     setChoice,
+    type Filter,
     type Item,
   } from "$lib/downloads";
   import {
@@ -56,7 +60,8 @@
   let mode = $state<"checking" | "setup" | "ready">("checking");
   let setupError = $state<string | null>(null);
   let settings = $state<SettingsView | null>(null);
-  let showSettings = $state(false);
+  let view = $state<"downloads" | "settings">("downloads");
+  let filter = $state<Filter>("all");
   let checking = $state(false);
   let checkMessage = $state("");
   let items = $state<Item[]>([]);
@@ -70,12 +75,35 @@
   const finished = $derived(
     items.filter((i) => i.state !== "active" && i.state !== "pending").length,
   );
+  const tally = $derived(counts(items));
+  const visible = $derived(items.filter((i) => matches(i, filter)));
+  const ready = $derived(mode === "ready" && settings !== null);
+  const summary = $derived.by(() => {
+    if (items.length === 0) return "Nothing downloaded yet";
+    const parts = [`${tally.all} ${tally.all === 1 ? "video" : "videos"}`];
+    if (tally.active > 0) parts.push(`${tally.active} in progress`);
+    if (tally.failed > 0) parts.push(`${tally.failed} failed`);
+    return parts.join(" · ");
+  });
   const folderName = $derived(
     settings?.effective_download_dir
       ? fileName(settings.effective_download_dir)
       : "Downloads",
   );
   const unlisten: (() => void)[] = [];
+
+  const TITLES: Record<Filter, string> = {
+    all: "Downloads",
+    active: "In progress",
+    done: "Completed",
+    failed: "Failed",
+  };
+  const EMPTY: Record<Filter, string> = {
+    all: "",
+    active: "Nothing is downloading right now.",
+    done: "No finished downloads yet.",
+    failed: "No failed downloads.",
+  };
 
   function onDownload(e: DownloadEvent) {
     if (!items.some((i) => i.id === e.id)) {
@@ -185,6 +213,8 @@
   }
 
   function onlink(link: SupportedLink) {
+    // Keep the new item in view.
+    if (filter === "done" || filter === "failed") filter = "all";
     if (settings && !settings.auto_start) {
       // DL-2: auto-start off — choose quality on the card first.
       items = add(
@@ -208,124 +238,134 @@
   }
 </script>
 
-<div class="window">
-  <TitleBar
-    {os}
-    settingsOpen={showSettings}
-    showSettings={mode === "ready" && settings !== null}
-    onsettings={() => (showSettings = !showSettings)}
-  />
+<div class="window" data-os={os}>
+  <TitleBar {os} />
 
-  <main class="app">
-    {#if mode === "setup"}
-      <FirstRun
-        activity={engine.activity}
-        error={setupError}
-        onretry={install}
+  <div class="body">
+    {#if ready}
+      <Sidebar
+        page={view === "settings" ? "settings" : filter}
+        counts={tally}
+        {foot}
+        version={info?.app ?? null}
+        onfilter={(f) => {
+          filter = f;
+          view = "downloads";
+        }}
+        onsettings={() => (view = "settings")}
       />
-    {:else if mode === "ready" && showSettings && settings}
-      <SettingsPanel
-        {settings}
-        {engine}
-        {checking}
-        {checkMessage}
-        onchange={save}
-        onpickdir={pickDir}
-        oncheck={checkNow}
-        onopenlogs={() => report(openLogs())}
-        onclose={() => (showSettings = false)}
-      />
-    {:else if mode === "ready"}
-      <DropZone
-        {onlink}
-        compact={items.length > 0}
-        pasteKey={os === "macos" ? "⌘V" : "Ctrl+V"}
-      />
+    {/if}
 
-      {#if settings}
-        <div class="toolbar">
-          <span class="lead">Save as</span>
-          <ChoicePicker
-            value={choiceOf(settings)}
-            onchange={saveChoice}
-            compact
+    <main class="content" data-framed={ready || null}>
+      {#if mode === "setup"}
+        <div class="setup-page">
+          <FirstRun
+            activity={engine.activity}
+            error={setupError}
+            onretry={install}
           />
-          <span class="lead">in</span>
-          <button
-            class="chip"
-            onclick={pickDir}
-            title={settings.effective_download_dir ?? "Choose a folder"}
-            aria-label="Download folder: {folderName}. Change"
-          >
-            <Icon name="folder" size={14} />
-            <span class="chip-text">{folderName}</span>
-          </button>
         </div>
-      {/if}
-
-      {#if errorText}
-        <p class="error" role="alert">
-          <Icon name="alert" size={14} />
-          <span>{errorText}</span>
-          <button
-            class="error-close"
-            aria-label="Dismiss"
-            onclick={() => (errorText = null)}
-          >
-            <Icon name="x" size={12} />
-          </button>
-        </p>
-      {/if}
-
-      {#if items.length > 0}
-        <section class="downloads" aria-labelledby="downloads-title">
-          <div class="list-head">
-            <h2 id="downloads-title">
-              Downloads <span class="count">{items.length}</span>
-            </h2>
+      {:else if mode === "ready" && view === "settings" && settings}
+        <SettingsPanel
+          {settings}
+          {engine}
+          {checking}
+          {checkMessage}
+          onchange={save}
+          onpickdir={pickDir}
+          oncheck={checkNow}
+          onopenlogs={() => report(openLogs())}
+          onclose={() => (view = "downloads")}
+        />
+      {:else if mode === "ready"}
+        <div class="page" class:hero={items.length === 0}>
+          <header class="page-head">
+            <div class="heading">
+              <h1>{TITLES[filter]}</h1>
+              <p class="sub">{summary}</p>
+            </div>
             {#if finished > 0}
               <button class="ghost" onclick={clearFinished}>
-                <Icon name="clear" size={14} /> Clear finished
+                <Icon name="clear" size={16} /> Clear finished
               </button>
             {/if}
-          </div>
-          <ul class="list">
-            {#each items as item (item.id)}
-              <DownloadCard
-                {item}
-                oncancel={() => report(cancelDownload(item.id))}
-                onopen={() => report(openFile(item.id))}
-                onreveal={() => report(showInFolder(item.id))}
-                ondismiss={() => (items = remove(items, item.id))}
-                onretry={() => {
-                  items = remove(items, item.id);
-                  void start(item.url);
-                }}
-                onstart={() => {
-                  items = remove(items, item.id);
-                  void start(item.url, item.choice ?? undefined);
-                }}
-                onchoice={(c) => (items = setChoice(items, item.id, c))}
-              />
-            {/each}
-          </ul>
-        </section>
-      {/if}
-    {:else}
-      <div class="loading" aria-busy="true"></div>
-    {/if}
-  </main>
+          </header>
 
-  <footer class="statusbar">
-    {#if foot.text}
-      <span class="engine" data-tone={foot.tone}>
-        <span class="dot" aria-hidden="true"></span>
-        <span class="engine-text">{foot.text}</span>
-      </span>
-    {/if}
-    <span class="version">{info ? `v${info.app}` : ""}</span>
-  </footer>
+          <DropZone
+            {onlink}
+            compact={items.length > 0}
+            pasteKey={os === "macos" ? "⌘V" : "Ctrl+V"}
+            extra={settings ? defaults : undefined}
+          />
+
+          {#if errorText}
+            <p class="error" role="alert">
+              <Icon name="alert" size={16} />
+              <span>{errorText}</span>
+              <button
+                class="error-close"
+                aria-label="Dismiss"
+                onclick={() => (errorText = null)}
+              >
+                <Icon name="x" size={14} />
+              </button>
+            </p>
+          {/if}
+
+          {#if items.length > 0}
+            <section class="list-wrap" aria-label={TITLES[filter]}>
+              {#if visible.length > 0}
+                <ul class="list">
+                  {#each visible as item (item.id)}
+                    <DownloadCard
+                      {item}
+                      oncancel={() => report(cancelDownload(item.id))}
+                      onopen={() => report(openFile(item.id))}
+                      onreveal={() => report(showInFolder(item.id))}
+                      ondismiss={() => (items = remove(items, item.id))}
+                      onretry={() => {
+                        items = remove(items, item.id);
+                        void start(item.url);
+                      }}
+                      onstart={() => {
+                        items = remove(items, item.id);
+                        void start(item.url, item.choice ?? undefined);
+                      }}
+                      onchoice={(c) => (items = setChoice(items, item.id, c))}
+                    />
+                  {/each}
+                </ul>
+              {:else}
+                <p class="empty">{EMPTY[filter]}</p>
+              {/if}
+            </section>
+          {/if}
+        </div>
+      {:else}
+        <div class="loading" aria-busy="true"></div>
+      {/if}
+    </main>
+  </div>
 </div>
+
+{#snippet defaults()}
+  {#if settings}
+    <div class="defaults">
+      <span class="lead">Save as</span>
+      <ChoicePicker value={choiceOf(settings)} onchange={saveChoice} compact />
+      <span class="lead">in</span>
+      <button
+        class="chip"
+        onclick={pickDir}
+        title={settings.effective_download_dir ?? "Choose a folder"}
+        aria-label="Download folder: {folderName}. Change"
+      >
+        <Icon name="folder" size={16} />
+        <span class="chip-text">{folderName}</span>
+      </button>
+    </div>
+  {/if}
+{/snippet}
 
 <div class="sr-only" role="status" aria-live="polite">{announce}</div>
 
@@ -349,7 +389,9 @@
       ui-monospace, "Cascadia Mono", SFMono-Regular, "SF Mono", Menlo, Consolas,
       "Liberation Mono", monospace;
 
-    --bg: #f5f5f7;
+    /* Window chrome (title bar, sidebar), page, and cards on the page. */
+    --chrome: #ebecef;
+    --bg: #f7f7f9;
     --surface: #ffffff;
     --surface-2: #f0f0f3;
     --border: rgb(0 0 0 / 0.09);
@@ -392,9 +434,10 @@
   }
   @media (prefers-color-scheme: dark) {
     :global(:root) {
-      --bg: #161618;
-      --surface: #1f1f22;
-      --surface-2: #28282c;
+      --chrome: #141416;
+      --bg: #1b1b1e;
+      --surface: #232327;
+      --surface-2: #2c2c31;
       --border: rgb(255 255 255 / 0.08);
       --border-strong: rgb(255 255 255 / 0.15);
       --text-1: #f2f2f5;
@@ -431,7 +474,7 @@
     margin: 0;
     height: 100%;
     overflow: hidden;
-    background: var(--bg);
+    background: var(--chrome);
     color: var(--text-1);
   }
   :global(button) {
@@ -455,25 +498,98 @@
     display: flex;
     flex-direction: column;
     height: 100vh;
+    background: var(--chrome);
   }
-  .app {
+  .body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .window[data-os="linux"] .body {
+    padding-top: 8px;
+  }
+  /* The page sits on its own layer, inset from the window chrome. */
+  .content {
+    position: relative;
     display: flex;
     flex-direction: column;
     flex: 1;
-    min-height: 0;
-    gap: 12px;
-    padding: 4px 16px 12px;
+    min-width: 0;
+    background: var(--bg);
+  }
+  .content[data-framed] {
+    border-top: 1px solid var(--border);
+    border-left: 1px solid var(--border);
+    border-top-left-radius: 12px;
   }
   .loading {
     flex: 1;
   }
+  .setup-page {
+    display: flex;
+    flex: 1;
+    padding: 8px 24px 24px;
+  }
 
-  .toolbar {
+  .page {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    gap: 16px;
+    padding: 24px 32px 0;
+  }
+  .page.hero {
+    padding-bottom: 24px;
+  }
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .heading {
+    min-width: 0;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.625rem;
+    font-weight: 650;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+  .sub {
+    margin: 4px 0 0;
+    font-size: 0.875rem;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .ghost {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 12px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text-2);
+    font-size: 0.875rem;
+    cursor: default;
+  }
+  .ghost:hover {
+    background: var(--fill-hover);
+    color: var(--text-1);
+  }
+
+  .defaults {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    font-size: 0.8125rem;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.875rem;
     color: var(--text-2);
   }
   .lead {
@@ -483,9 +599,9 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    max-width: 12rem;
+    max-width: 14rem;
     height: 28px;
-    padding: 0 10px;
+    padding: 0 12px 0 10px;
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--surface);
@@ -507,13 +623,13 @@
   .error {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     margin: 0;
-    padding: 8px 8px 8px 12px;
+    padding: 10px 10px 10px 14px;
     border-radius: var(--radius-md);
     background: var(--danger-soft);
     color: var(--danger);
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
   }
   .error span {
     flex: 1;
@@ -522,8 +638,8 @@
   .error-close {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     border: none;
     border-radius: 6px;
     background: none;
@@ -533,113 +649,36 @@
     background: var(--fill-hover);
   }
 
-  .downloads {
-    display: flex;
-    flex-direction: column;
+  /* Scrolls edge to edge; rows switch layout by this width (DownloadCard). */
+  .list-wrap {
+    container: list / inline-size;
     flex: 1;
     min-height: 0;
-    gap: 8px;
-  }
-  .list-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 28px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    color: var(--text-1);
-  }
-  .count {
-    margin-left: 4px;
-    padding: 1px 7px;
-    border-radius: 999px;
-    background: var(--surface-2);
-    color: var(--text-2);
-    font-size: 0.75rem;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-  }
-  .ghost {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--text-2);
-    font-size: 0.8125rem;
-    cursor: default;
-  }
-  .ghost:hover {
-    background: var(--fill-hover);
-    color: var(--text-1);
+    margin: 0 -32px;
+    padding: 0 32px 24px;
+    overflow-y: auto;
   }
   .list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    flex: 1;
-    min-height: 0;
-    margin: 0 -4px;
-    padding: 0 4px 4px;
-    overflow-y: auto;
-    list-style: none;
-  }
-
-  .statusbar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex: none;
-    height: 30px;
-    padding: 0 16px;
-    border-top: 1px solid var(--border);
-    font-size: 0.75rem;
-    color: var(--text-2);
-    user-select: none;
-  }
-  .engine {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-    flex: 1;
-  }
-  .engine-text {
+    margin: 0;
+    padding: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    list-style: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
   }
-  .dot {
-    flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--success);
+  .list > :global(li + li) {
+    border-top: 1px solid var(--border);
   }
-  .engine[data-tone="busy"] .dot {
-    background: var(--accent);
-    animation: pulse 1.4s ease-in-out infinite;
-  }
-  .engine[data-tone="warn"] .dot {
-    background: var(--warning);
-  }
-  .engine[data-tone="warn"] {
-    color: var(--warning);
-  }
-  .version {
-    margin-left: auto;
-    font-variant-numeric: tabular-nums;
-  }
-  @keyframes pulse {
-    50% {
-      opacity: 0.35;
-    }
+  .empty {
+    margin: 0;
+    padding: 48px 16px;
+    border: 1px dashed var(--dash);
+    border-radius: var(--radius-lg);
+    color: var(--text-2);
+    font-size: 0.875rem;
+    text-align: center;
   }
 
   .sr-only {
@@ -657,9 +696,6 @@
   @media (prefers-reduced-motion: reduce) {
     :global(button:active:not(:disabled)) {
       transform: none;
-    }
-    .engine[data-tone="busy"] .dot {
-      animation: none;
     }
   }
 </style>

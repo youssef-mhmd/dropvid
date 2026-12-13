@@ -30,7 +30,7 @@
   data-error={error ? true : null}
 >
   <div class="tile">
-    <Icon name={error ? "alert" : "download"} size={26} />
+    <Icon name={error ? "alert" : "download"} size={32} />
   </div>
   <h1 id="setup-title">
     {error ? "Setup didn't finish" : "Setting up DropVid"}
@@ -77,9 +77,9 @@
   .tile {
     display: grid;
     place-items: center;
-    width: 60px;
-    height: 60px;
-    border-radius: 18px;
+    width: 72px;
+    height: 72px;
+    border-radius: 20px;
     background: var(--accent);
     color: var(--on-accent);
   }
@@ -88,23 +88,23 @@
     color: var(--danger);
   }
   h1 {
-    margin: 18px 0 0;
-    font-size: 1.0625rem;
-    font-weight: 600;
-    letter-spacing: -0.012em;
+    margin: 22px 0 0;
+    font-size: 1.375rem;
+    font-weight: 650;
+    letter-spacing: -0.018em;
   }
   .lead {
-    max-width: 21rem;
-    margin: 6px 0 0;
-    font-size: 0.8125rem;
+    max-width: 28rem;
+    margin: 8px 0 0;
+    font-size: 0.9375rem;
     line-height: 1.55;
     color: var(--text-2);
   }
   .bar {
     width: 100%;
-    max-width: 16rem;
+    max-width: 20rem;
     height: 6px;
-    margin-top: 22px;
+    margin-top: 28px;
     overflow: hidden;
     border-radius: 999px;
     background: var(--surface-2);
@@ -127,8 +127,8 @@
     }
   }
   .line {
-    margin: 10px 0 0;
-    font-size: 0.75rem;
+    margin: 12px 0 0;
+    font-size: 0.8125rem;
     color: var(--text-2);
     font-variant-numeric: tabular-nums;
   }

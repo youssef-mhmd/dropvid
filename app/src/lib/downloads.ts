@@ -202,3 +202,27 @@ export function announcement(item: Item): string | null {
       return null;
   }
 }
+
+/** Sidebar views of the list. Cancelled items show only under "all". */
+export type Filter = "all" | "active" | "done" | "failed";
+
+export function matches(item: Item, filter: Filter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "active":
+      return item.state === "active" || item.state === "pending";
+    case "done":
+      return item.state === "done";
+    case "failed":
+      return item.state === "failed";
+  }
+}
+
+export function counts(items: Item[]): Record<Filter, number> {
+  const c: Record<Filter, number> = { all: 0, active: 0, done: 0, failed: 0 };
+  for (const i of items)
+    for (const f of ["all", "active", "done", "failed"] as const)
+      if (matches(i, f)) c[f] += 1;
+  return c;
+}

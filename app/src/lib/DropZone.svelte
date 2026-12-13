@@ -4,12 +4,16 @@
   (UI-4/5/6). Esc or leaving the window resets (UI-7). Every state has its own
   icon, text and border style, and is announced to screen readers (UI-8).
 
+  Two layouts: with no downloads it is the whole page; with downloads it is a
+  bar above the list, and a usable drag raises an overlay over the page so the
+  target stays big.
+
   Look and "magnetic" pull inspired by dqnamo's Magnetic Drop Zone lab study
   (dqnamo.com/lab/magnetic-drop-zone): while a usable drag approaches, the card
   leans toward the pointer and a soft glow follows it.
 -->
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
   import { Spring, prefersReducedMotion } from "svelte/motion";
   import Icon from "./Icon.svelte";
   import { validateUrl, type SupportedLink } from "./engine";
@@ -27,18 +31,23 @@
     onlink,
     compact = false,
     pasteKey = "Ctrl+V",
+    extra,
   }: {
     onlink?: (link: SupportedLink) => void;
     /** Smaller drop zone, used when the download list is showing. */
     compact?: boolean;
     /** Shortcut shown in the idle hint: "Ctrl+V" or "⌘V". */
     pasteKey?: string;
+    /** Controls shown in the zone (the save-as defaults). */
+    extra?: Snippet;
   } = $props();
 
   let phase = $state<Phase>({ name: "idle" });
   const v = $derived(view(phase));
   const intent = $derived(phase.name === "dragging" ? phase.intent : null);
   const tone = $derived(phase.name === "result" ? phase.tone : null);
+  /** Compact layout: a usable drag covers the page with a big target. */
+  const overlay = $derived(compact && intent !== null && acceptsDrop(intent));
 
   // dragenter/dragleave fire for every child element; count to know when the
   // drag really leaves the window.
@@ -88,7 +97,7 @@
   }
 
   function pull(e: DragEvent, usable: boolean) {
-    if (!card || !usable) return releaseMagnet();
+    if (!card || !usable || compact) return releaseMagnet();
     const r = card.getBoundingClientRect();
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
@@ -253,7 +262,7 @@
       aria-hidden="true"
       style:transform="translate3d({gx.current}px, {gy.current}px, 0)"
     ></div>
-    <div class="tile"><Icon name={v.icon} size={compact ? 22 : 26} /></div>
+    <div class="tile"><Icon name={v.icon} size={compact ? 22 : 30} /></div>
     <p class="title">{v.title}</p>
     {#if phase.name === "idle"}
       <p class="hint">
@@ -262,7 +271,20 @@
     {:else if v.hint}
       <p class="hint">{v.hint}</p>
     {/if}
+    {#if extra}
+      <div class="extra">{@render extra()}</div>
+    {/if}
   </div>
+
+  {#if overlay}
+    <div class="overlay" data-intent={intent} aria-hidden="true">
+      <div class="overlay-card">
+        <div class="tile"><Icon name={v.icon} size={30} /></div>
+        <p class="title">{v.title}</p>
+        {#if v.hint}<p class="hint">{v.hint}</p>{/if}
+      </div>
+    </div>
+  {/if}
 </section>
 
 <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -271,6 +293,7 @@
 
 <style>
   .zone {
+    container: zone / inline-size;
     flex: 1;
     display: flex;
     min-height: 0;
@@ -287,9 +310,9 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 15rem;
+    min-height: 18rem;
     box-sizing: border-box;
-    padding: 28px 24px;
+    padding: 40px 32px;
     overflow: hidden;
     text-align: center;
     border: 1.5px dashed var(--dash);
@@ -300,28 +323,94 @@
       background-color 180ms var(--ease-out);
     will-change: transform;
   }
+  .extra {
+    position: relative;
+    margin-top: 28px;
+  }
+
+  /* Bar above the list: tile, two lines of text, the defaults on the right. */
   [data-compact] .card {
     display: grid;
-    min-height: 0;
-    padding: 14px 18px;
-    text-align: left;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto 1fr auto;
     grid-template-rows: auto auto;
     column-gap: 14px;
+    min-height: 0;
+    padding: 14px 16px;
+    text-align: left;
+    will-change: auto;
   }
-  [data-compact] .tile {
+  [data-compact] .card > .tile {
     grid-row: 1 / 3;
     width: 44px;
     height: 44px;
     border-radius: 12px;
   }
-  [data-compact] .title {
+  [data-compact] .card > .title {
     margin: 0;
     align-self: end;
+    font-size: 0.9375rem;
   }
-  [data-compact] .hint {
+  [data-compact] .card > .hint {
     margin: 0;
     align-self: start;
+  }
+  [data-compact] .extra {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    align-self: center;
+    margin: 0;
+  }
+  /* Narrow page: the defaults go under the text. */
+  @container zone (max-width: 680px) {
+    [data-compact] .card {
+      grid-template-columns: auto 1fr;
+      grid-template-rows: auto auto auto;
+    }
+    [data-compact] .extra {
+      grid-column: 2;
+      grid-row: 3;
+      margin-top: 12px;
+    }
+    [data-compact] .extra :global(.defaults) {
+      justify-content: flex-start;
+    }
+  }
+
+  /* Drag over the page with downloads showing. */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    padding: 16px;
+    background: color-mix(in srgb, var(--bg) 70%, transparent);
+    backdrop-filter: blur(6px);
+    animation: fade 140ms var(--ease-out);
+    pointer-events: none;
+  }
+  .overlay-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--text-2);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--surface) 80%, transparent);
+    text-align: center;
+  }
+  .overlay[data-intent="link-likely"] .overlay-card {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent-soft) 85%, transparent);
+  }
+  .overlay[data-intent="link-likely"] .tile {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
   }
 
   .glow {
@@ -346,9 +435,9 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 60px;
-    height: 60px;
-    border-radius: 18px;
+    width: 72px;
+    height: 72px;
+    border-radius: 20px;
     background: var(--surface-2);
     color: var(--text-2);
     transition:
@@ -357,18 +446,18 @@
   }
   .title {
     position: relative;
-    margin: 16px 0 0;
-    font-size: 1.0625rem;
+    margin: 20px 0 0;
+    font-size: 1.25rem;
     font-weight: 600;
-    line-height: 1.3;
-    letter-spacing: -0.012em;
+    line-height: 1.25;
+    letter-spacing: -0.016em;
     color: var(--text-1);
     overflow-wrap: anywhere;
   }
   .hint {
     position: relative;
     margin: 6px 0 0;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     line-height: 1.5;
     color: var(--text-2);
     overflow-wrap: anywhere;
@@ -387,31 +476,31 @@
   }
 
   /* Link drag: solid accent border, filled accent tile; deepens over the card. */
-  [data-intent="link-likely"] {
+  .card[data-intent="link-likely"] {
     border: 1.5px solid var(--accent);
     background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface));
   }
-  [data-intent="link-likely"][data-over] {
+  .card[data-intent="link-likely"][data-over] {
     background: var(--accent-soft);
   }
-  [data-intent="link-likely"] .tile {
+  .card[data-intent="link-likely"] .tile {
     background: var(--accent);
     color: var(--on-accent);
   }
   /* Maybe a link: solid neutral border. */
-  [data-intent="text-maybe-link"] {
+  .card[data-intent="text-maybe-link"] {
     border: 1.5px solid var(--text-2);
   }
-  [data-intent="text-maybe-link"] .tile {
+  .card[data-intent="text-maybe-link"] .tile {
     color: var(--text-1);
   }
   /* Not usable: stays dashed, muted text. */
-  [data-intent="file"],
-  [data-intent="unknown"] {
+  .card[data-intent="file"],
+  .card[data-intent="unknown"] {
     border-color: var(--dash);
   }
-  [data-intent="file"] .title,
-  [data-intent="unknown"] .title {
+  .card[data-intent="file"] .title,
+  .card[data-intent="unknown"] .title {
     color: var(--text-2);
   }
 
@@ -458,6 +547,9 @@
     .tile,
     .glow {
       transition: none;
+    }
+    .overlay {
+      animation: none;
     }
   }
 </style>

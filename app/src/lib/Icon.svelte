@@ -26,6 +26,9 @@
   import sun from "./icons/sun.svg?raw";
   import moon from "./icons/moon.svg?raw";
   import monitor from "./icons/monitor.svg?raw";
+  import all from "./icons/list-video.svg?raw";
+  import active from "./icons/circle-arrow-down.svg?raw";
+  import clock from "./icons/clock.svg?raw";
 
   const svgs: Record<Icon, string> = {
     download,
@@ -50,6 +53,9 @@
     sun,
     moon,
     monitor,
+    all,
+    active,
+    clock,
   };
 
   let { name, size = 20 }: { name: Icon; size?: number } = $props();

@@ -83,10 +83,8 @@
 
 <section class="panel" aria-labelledby="settings-title">
   <header>
-    <button class="back" onclick={onclose}>
-      <Icon name="back" size={16} /> Back
-    </button>
     <h1 id="settings-title">Settings</h1>
+    <p class="sub">Changes are saved as you make them.</p>
   </header>
 
   <h2>Downloads</h2>
@@ -200,47 +198,32 @@
   .panel {
     flex: 1;
     min-height: 0;
-    margin: 0 -16px;
-    padding: 0 16px 8px;
+    padding: 24px 32px 32px;
     overflow-y: auto;
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
+  }
+  .panel > * {
+    max-width: 720px;
   }
   header {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 36px;
-    margin-bottom: 4px;
+    margin-bottom: 8px;
   }
   h1 {
     margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    letter-spacing: -0.008em;
+    font-size: 1.625rem;
+    font-weight: 650;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
   }
-  .back {
-    position: absolute;
-    left: -6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    height: 28px;
-    padding: 0 8px 0 4px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: none;
-    color: var(--accent-text);
-    cursor: default;
-  }
-  .back:hover {
-    background: var(--fill-hover);
+  .sub {
+    margin: 4px 0 0;
+    color: var(--text-2);
   }
   h2 {
-    margin: 16px 4px 6px;
-    font-size: 0.75rem;
+    margin: 24px 2px 8px;
+    font-size: 0.875rem;
     font-weight: 600;
-    color: var(--text-2);
+    color: var(--text-1);
   }
 
   /* Grouped inset list. */
@@ -256,8 +239,8 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 8px 12px;
-    min-height: 44px;
-    padding: 8px 12px;
+    min-height: 56px;
+    padding: 10px 16px;
     box-sizing: border-box;
   }
   .row + .row {
@@ -281,7 +264,7 @@
   }
   .value {
     color: var(--text-2);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     overflow-wrap: anywhere;
   }
   .mono {
@@ -296,8 +279,8 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 28px;
-    padding: 0 10px;
+    height: 30px;
+    padding: 0 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--surface);
@@ -334,8 +317,8 @@
     align-items: center;
     gap: 5px;
     min-width: 28px;
-    height: 26px;
-    padding: 0 10px;
+    height: 28px;
+    padding: 0 12px;
     justify-content: center;
     border-radius: 6px;
     color: var(--text-2);
