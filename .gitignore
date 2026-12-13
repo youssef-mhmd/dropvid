@@ -5,3 +5,6 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Python bytecode (brand/build_logo.py)
+__pycache__/
