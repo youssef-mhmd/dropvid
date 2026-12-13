@@ -33,7 +33,19 @@ async fn fresh_install_then_up_to_date() {
     let tmp = tempfile::tempdir().unwrap();
     let u = updater(&tmp, up.client());
 
+    let before = u.status();
+    assert!(!before.ready);
+    assert!(before.tools.iter().all(|t| t.version.is_none()));
+
     let ready = u.ensure_ready().await.unwrap();
+    let after = u.status();
+    assert!(after.ready, "{after:?}");
+    for t in &after.tools {
+        assert_eq!(
+            t.version.as_deref(),
+            ready.report.get(t.tool).map(|o| o.version())
+        );
+    }
     for tool in ToolId::ALL {
         assert!(
             matches!(

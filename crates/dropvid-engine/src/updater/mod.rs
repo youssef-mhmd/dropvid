@@ -114,6 +114,23 @@ pub enum UpdateEvent {
 
 pub type EventSink = Arc<dyn Fn(UpdateEvent) + Send + Sync>;
 
+/// What is installed right now, read from the manifest without any network
+/// (first-run screen, footer, settings: PRD EN-7, EN-8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EngineStatus {
+    /// Every tool is installed and its files are intact, so a download can run
+    /// even if the next update check fails (EN-5).
+    pub ready: bool,
+    pub tools: Vec<ToolStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ToolStatus {
+    pub tool: ToolId,
+    /// `None` when not installed (or its files are missing).
+    pub version: Option<String>,
+}
+
 /// Tools ready to use, plus what the check that preceded them found.
 #[derive(Debug)]
 pub struct Ready {
@@ -165,6 +182,27 @@ impl Updater {
 
     pub fn sources(&self) -> &[ToolSource] {
         &self.sources
+    }
+
+    /// Installed versions, from the manifest only. No network.
+    pub fn status(&self) -> EngineStatus {
+        let manifest = self.store.manifest();
+        let tools: Vec<ToolStatus> = self
+            .sources
+            .iter()
+            .map(|source| ToolStatus {
+                tool: source.tool,
+                version: manifest
+                    .tools
+                    .get(&source.tool)
+                    .filter(|t| self.store.is_intact(source, t))
+                    .map(|t| t.version.clone()),
+            })
+            .collect();
+        EngineStatus {
+            ready: tools.iter().all(|t| t.version.is_some()),
+            tools,
+        }
     }
 
     /// Checks for updates (installing them), then leases the binaries.

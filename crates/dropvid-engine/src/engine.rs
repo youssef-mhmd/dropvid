@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::jobs::{self, DownloadOptions, JobHandle, JobId, JobSpec};
 use crate::providers::{Registry, SupportedUrl, Validation};
-use crate::updater::Updater;
+use crate::updater::{EngineStatus, EventSink, UpdateReport, Updater};
 use crate::{Paths, Result};
 
 pub struct Engine {
@@ -19,6 +19,13 @@ impl Engine {
     /// Engine for this machine: real GitHub, YouTube provider.
     pub fn new(paths: Paths) -> Result<Self> {
         let updater = Updater::new(paths.clone())?;
+        Ok(Self::with(paths, updater, Registry::default()))
+    }
+
+    /// Like [`Engine::new`], and every update check (before downloads or from
+    /// [`Engine::check_updates`]) reports its progress to `events` (PRD EN-7).
+    pub fn with_update_events(paths: Paths, events: EventSink) -> Result<Self> {
+        let updater = Updater::new(paths.clone())?.on_event(events);
         Ok(Self::with(paths, updater, Registry::default()))
     }
 
@@ -38,6 +45,17 @@ impl Engine {
 
     pub fn updater(&self) -> &Arc<Updater> {
         &self.updater
+    }
+
+    /// Installed tool versions, without network.
+    pub fn status(&self) -> EngineStatus {
+        self.updater.status()
+    }
+
+    /// Checks GitHub now and installs updates (first run, "Check now"). Fail-open
+    /// like the check before a download; errors only when nothing is installed.
+    pub async fn check_updates(&self) -> Result<UpdateReport> {
+        self.updater.check_now().await
     }
 
     /// Is this dropped/pasted text a supported link? (PRD UI-4, UI-5, UI-6.)
