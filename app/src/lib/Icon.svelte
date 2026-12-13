@@ -15,6 +15,7 @@
   import play from "@phosphor-icons/core/bold/play-bold.svg?raw";
   import retry from "@phosphor-icons/core/bold/arrow-clockwise-bold.svg?raw";
   import film from "@phosphor-icons/core/bold/film-strip-bold.svg?raw";
+  import gear from "@phosphor-icons/core/bold/gear-six-bold.svg?raw";
 
   const svgs: Record<Icon, string> = {
     download,
@@ -29,6 +30,7 @@
     play,
     retry,
     film,
+    gear,
   };
 
   let { name, size = 23 }: { name: Icon; size?: number } = $props();

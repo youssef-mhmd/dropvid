@@ -23,7 +23,8 @@ export type Icon =
   | "folder"
   | "play"
   | "retry"
-  | "film";
+  | "film"
+  | "gear";
 
 export interface View {
   /** Big line in the drop zone. */

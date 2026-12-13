@@ -4,6 +4,7 @@
  */
 
 import type {
+  Choice,
   DownloadEvent,
   Failure,
   Progress,
@@ -11,7 +12,8 @@ import type {
   VideoInfo,
 } from "./engine";
 
-export type ItemState = "active" | "done" | "failed" | "cancelled";
+/** `pending`: auto-start is off and the user hasn't pressed Start yet (DL-2). */
+export type ItemState = "pending" | "active" | "done" | "failed" | "cancelled";
 
 export interface Item {
   id: number;
@@ -24,6 +26,8 @@ export interface Item {
   /** Finished file. */
   path: string | null;
   failure: Failure | null;
+  /** Quality and format for a pending item. */
+  choice: Choice | null;
 }
 
 export function newItem(id: number, url: string): Item {
@@ -36,7 +40,23 @@ export function newItem(id: number, url: string): Item {
     progress: null,
     path: null,
     failure: null,
+    choice: null,
   };
+}
+
+/**
+ * A dropped link waiting for Start. Pending items use negative ids so they never
+ * collide with job ids from the engine.
+ */
+export function newPending(id: number, url: string, choice: Choice): Item {
+  return { ...newItem(id, url), state: "pending", choice };
+}
+
+/** Changes a pending item's quality/format. */
+export function setChoice(items: Item[], id: number, choice: Choice): Item[] {
+  return items.map((i) =>
+    i.id === id && i.state === "pending" ? { ...i, choice } : i,
+  );
 }
 
 /** Newest first. Events for unknown ids, or after the end of a job, are ignored. */
@@ -91,6 +111,7 @@ export function remove(items: Item[], id: number): Item[] {
 }
 
 const STAGES: Record<Stage, string> = {
+  queued: "Waiting for a free slot…",
   checking_updates: "Checking engine updates…",
   fetching_info: "Getting video info…",
   downloading_video: "Downloading video",
@@ -108,6 +129,8 @@ export function stageLabel(stage: Stage): string {
 /** One status line under the title. */
 export function statusLine(item: Item): string {
   switch (item.state) {
+    case "pending":
+      return "Choose quality, then Start";
     case "done":
       return `Saved · ${fileName(item.path ?? "")}`;
     case "failed":
@@ -175,6 +198,7 @@ export function announcement(item: Item): string | null {
     case "cancelled":
       return `Cancelled ${name}`;
     case "active":
+    case "pending":
       return null;
   }
 }

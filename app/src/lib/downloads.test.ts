@@ -9,7 +9,9 @@ import {
   formatBytes,
   formatDuration,
   newItem,
+  newPending,
   remove,
+  setChoice,
   statusLine,
   title,
 } from "./downloads";
@@ -107,6 +109,38 @@ describe("apply", () => {
     const items = add([], newItem(1, URL));
     expect(title(items[0])).toBe(URL);
     expect(remove(items, 1)).toEqual([]);
+  });
+});
+
+describe("pending items (auto-start off)", () => {
+  const choice = {
+    quality: "best",
+    container: "mp4",
+    audioFormat: "m4a",
+  } as const;
+
+  it("wait for Start with their own choice", () => {
+    let items = add([], newPending(-1, URL, choice));
+    expect(items[0].state).toBe("pending");
+    expect(statusLine(items[0])).toBe("Choose quality, then Start");
+    expect(barPercent(items[0])).toBeNull();
+    expect(announcement(items[0])).toBeNull();
+    items = setChoice(items, -1, { ...choice, quality: "720p" });
+    expect(items[0].choice?.quality).toBe("720p");
+    // Engine events never touch them.
+    expect(apply(items, { type: "cancelled", id: -1 })).toEqual(items);
+  });
+});
+
+describe("queue", () => {
+  it("labels a waiting job", () => {
+    const items = apply(add([], newItem(1, URL)), {
+      type: "progress",
+      id: 1,
+      stage: "queued",
+      progress: null,
+    });
+    expect(statusLine(items[0])).toBe("Waiting for a free slot…");
   });
 });
 

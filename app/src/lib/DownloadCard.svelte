@@ -4,7 +4,9 @@
   text and icons, not color alone (UI-8).
 -->
 <script lang="ts">
+  import ChoicePicker from "./ChoicePicker.svelte";
   import Icon from "./Icon.svelte";
+  import type { Choice } from "./engine";
   import {
     barPercent,
     formatDuration,
@@ -20,6 +22,8 @@
     onreveal,
     ondismiss,
     onretry,
+    onstart,
+    onchoice,
   }: {
     item: Item;
     oncancel: () => void;
@@ -27,6 +31,9 @@
     onreveal: () => void;
     ondismiss: () => void;
     onretry: () => void;
+    /** Pending items (auto-start off). */
+    onstart: () => void;
+    onchoice: (choice: Choice) => void;
   } = $props();
 
   const percent = $derived(barPercent(item));
@@ -83,8 +90,18 @@
       {/if}
     {/if}
 
+    {#if item.state === "pending" && item.choice}
+      <div class="choice">
+        <ChoicePicker value={item.choice} onchange={onchoice} />
+      </div>
+    {/if}
+
     <div class="actions">
-      {#if item.state === "active"}
+      {#if item.state === "pending"}
+        <button class="primary" onclick={onstart}>
+          <Icon name="download" size={13} /> Start
+        </button>
+      {:else if item.state === "active"}
         <button onclick={oncancel}><Icon name="x" size={13} /> Cancel</button>
       {:else if item.state === "done"}
         <button class="primary" onclick={onopen}>
@@ -219,6 +236,18 @@
     to {
       transform: translateX(340%);
     }
+  }
+
+  .choice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 8px;
+    font-size: 0.72rem;
+    color: var(--gray-11);
+  }
+  .item[data-state="pending"] {
+    border-style: dashed;
   }
 
   .actions {

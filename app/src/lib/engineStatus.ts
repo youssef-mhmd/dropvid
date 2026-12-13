@@ -114,3 +114,18 @@ export function footer(state: EngineState): Footer {
     tone: "neutral",
   };
 }
+
+/** One line after "Check now" (EN-8). */
+export function reportSummary(report: UpdateReport): string {
+  const updated = report.tools.flatMap((t) =>
+    t.status === "updated" ? [`${toolName(t.tool)} ${t.to}`] : [],
+  );
+  const offline = report.tools.some((t) => t.status === "check_failed");
+  const failed = report.tools.filter((t) => t.status === "update_failed");
+  if (offline) return "Couldn't reach GitHub — using the installed versions";
+  if (failed.length > 0) {
+    return `${failed.map((t) => toolName(t.tool)).join(" and ")} update failed — using the installed version`;
+  }
+  if (updated.length > 0) return `Updated: ${updated.join(", ")}`;
+  return "Everything is up to date";
+}

@@ -98,6 +98,7 @@ export type Container = "mp4" | "mkv";
 export type AudioFormat = "m4a" | "mp3";
 
 export type Stage =
+  | "queued"
   | "checking_updates"
   | "fetching_info"
   | "downloading_video"
@@ -152,9 +153,21 @@ export type Choice = {
   audioFormat: AudioFormat;
 };
 
-/** Starts a download. Rejects with a message string. */
-export function startDownload(text: string, choice: Choice): Promise<Started> {
-  return invoke<Started>("start_download", { text, ...choice });
+/**
+ * Queues a download into the folder from Settings. `choice` overrides the saved
+ * quality and formats for this one download. Rejects with a message string.
+ */
+export function startDownload(text: string, choice?: Choice): Promise<Started> {
+  return invoke<Started>("start_download", {
+    text,
+    choice: choice
+      ? {
+          quality: choice.quality,
+          container: choice.container,
+          audio_format: choice.audioFormat,
+        }
+      : null,
+  });
 }
 
 export function cancelDownload(id: number): Promise<void> {
@@ -182,4 +195,53 @@ export async function onDownloadEvent(
     ),
   );
   return () => unlisten.forEach((u) => u());
+}
+
+// ---- Settings (src-tauri/src/settings.rs, PRD §6.5) ----
+
+export type Theme = "system" | "light" | "dark";
+
+/** Mirrors `dropvid_engine::Settings`. */
+export type Settings = {
+  /** null = the OS Downloads folder. */
+  download_dir: string | null;
+  quality: Quality;
+  container: Container;
+  audio_format: AudioFormat;
+  /** 1–4. */
+  max_concurrent: number;
+  auto_start: boolean;
+  theme: Theme;
+};
+
+/** Settings plus the folder downloads actually go to. */
+export type SettingsView = Settings & {
+  effective_download_dir: string | null;
+};
+
+export function getSettings(): Promise<SettingsView> {
+  return invoke<SettingsView>("get_settings");
+}
+
+/** Saves and applies. Resolves to the stored (clamped) values. */
+export function updateSettings(settings: Settings): Promise<SettingsView> {
+  return invoke<SettingsView>("update_settings", { settings });
+}
+
+/** Native folder picker; null if cancelled. */
+export function pickDownloadDir(): Promise<string | null> {
+  return invoke<string | null>("pick_download_dir");
+}
+
+export function openLogs(): Promise<void> {
+  return invoke("open_logs");
+}
+
+/** The saved defaults as a per-download choice. */
+export function choiceOf(s: Settings): Choice {
+  return {
+    quality: s.quality,
+    container: s.container,
+    audioFormat: s.audio_format,
+  };
 }

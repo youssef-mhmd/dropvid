@@ -1,53 +1,70 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
+  import ChoicePicker from "$lib/ChoicePicker.svelte";
   import DownloadCard from "$lib/DownloadCard.svelte";
   import DragInspector from "$lib/DragInspector.svelte";
   import DropZone from "$lib/DropZone.svelte";
   import FirstRun from "$lib/FirstRun.svelte";
+  import Icon from "$lib/Icon.svelte";
+  import SettingsPanel from "$lib/SettingsPanel.svelte";
   import {
     BACKLOG_MAX,
+    add,
     addWithBacklog,
     announcement,
     apply,
     newItem,
+    newPending,
     remove,
+    setChoice,
     type Item,
   } from "$lib/downloads";
   import {
     appInfo,
     cancelDownload,
+    choiceOf,
     engineStatus,
     engineUpdate,
+    getSettings,
     onDownloadEvent,
     onEngineEvent,
     openFile,
+    openLogs,
+    pickDownloadDir,
     showInFolder,
     startDownload,
+    updateSettings,
     type AppInfo,
-    type DownloadEvent,
     type Choice,
+    type DownloadEvent,
+    type Settings,
+    type SettingsView,
     type SupportedLink,
   } from "$lib/engine";
-  import { footer, initialEngine, reduce } from "$lib/engineStatus";
-  import { QUALITIES, formatsFor, loadChoice, saveChoice } from "$lib/choice";
+  import {
+    footer,
+    initialEngine,
+    reduce,
+    reportSummary,
+  } from "$lib/engineStatus";
 
   let info = $state<AppInfo | null>(null);
   let engine = $state(initialEngine);
   /** "checking" until engine_status answers; "setup" while installing (EN-7). */
   let mode = $state<"checking" | "setup" | "ready">("checking");
   let setupError = $state<string | null>(null);
+  let settings = $state<SettingsView | null>(null);
+  let showSettings = $state(false);
+  let checking = $state(false);
+  let checkMessage = $state("");
   let items = $state<Item[]>([]);
   let backlog: DownloadEvent[] = [];
-  let startError = $state<string | null>(null);
+  /** Pending items (auto-start off) get negative ids. */
+  let nextPendingId = -1;
+  let errorText = $state<string | null>(null);
   let announce = $state("");
-  let choice = $state<Choice>(loadChoice());
-  const formats = $derived(formatsFor(choice.quality));
   const foot = $derived(footer(engine));
   const unlisten: (() => void)[] = [];
-
-  $effect(() => {
-    saveChoice(choice);
-  });
 
   function onDownload(e: DownloadEvent) {
     if (!items.some((i) => i.id === e.id)) {
@@ -71,6 +88,7 @@
     }
     unlisten.push(await onEngineEvent((e) => (engine = reduce(engine, e))));
     unlisten.push(await onDownloadEvent(onDownload));
+    settings = await getSettings();
     const status = await engineStatus();
     engine = { ...engine, status };
     if (status.ready) mode = "ready";
@@ -95,8 +113,50 @@
     }
   }
 
-  async function start(url: string) {
-    startError = null;
+  async function save(next: Settings) {
+    try {
+      settings = await updateSettings(next);
+    } catch (err) {
+      errorText = String(err);
+    }
+  }
+
+  async function pickDir() {
+    if (!settings) return;
+    try {
+      const dir = await pickDownloadDir();
+      if (dir) await save({ ...settings, download_dir: dir });
+    } catch (err) {
+      errorText = String(err);
+    }
+  }
+
+  /** "Check now" in Settings (EN-8). */
+  async function checkNow() {
+    checking = true;
+    checkMessage = "";
+    try {
+      checkMessage = reportSummary(await engineUpdate());
+    } catch (err) {
+      checkMessage = String(err);
+    } finally {
+      checking = false;
+    }
+  }
+
+  function saveChoice(c: Choice) {
+    if (!settings) return;
+    void save({
+      ...settings,
+      quality: c.quality,
+      container: c.container,
+      audio_format: c.audioFormat,
+    });
+  }
+
+  /** Queues a download; `choice` overrides the saved defaults. */
+  async function start(url: string, choice?: Choice) {
+    errorText = null;
     try {
       const started = await startDownload(url, choice);
       const next = addWithBacklog(
@@ -108,18 +168,27 @@
       backlog = next.backlog;
       announce = "Download started";
     } catch (err) {
-      startError = String(err);
-      announce = startError;
+      errorText = String(err);
+      announce = errorText;
     }
   }
 
   function onlink(link: SupportedLink) {
+    if (settings && !settings.auto_start) {
+      // DL-2: auto-start off — choose quality on the card first.
+      items = add(
+        items,
+        newPending(nextPendingId--, link.url, choiceOf(settings)),
+      );
+      announce = "Link added. Choose quality, then Start.";
+      return;
+    }
     void start(link.url);
   }
 
   function report(action: Promise<void>) {
     action.catch((err) => {
-      startError = String(err);
+      errorText = String(err);
     });
   }
 </script>
@@ -127,38 +196,29 @@
 <main class="app">
   {#if mode === "setup"}
     <FirstRun activity={engine.activity} error={setupError} onretry={install} />
+  {:else if mode === "ready" && showSettings && settings}
+    <SettingsPanel
+      {settings}
+      {engine}
+      {checking}
+      {checkMessage}
+      onchange={save}
+      onpickdir={pickDir}
+      oncheck={checkNow}
+      onopenlogs={() => report(openLogs())}
+      onclose={() => (showSettings = false)}
+    />
   {:else if mode === "ready"}
     <DropZone {onlink} compact={items.length > 0} />
 
-    <div class="toolbar">
-      <label>
-        Quality
-        <select bind:value={choice.quality}>
-          {#each QUALITIES as q (q.value)}
-            <option value={q.value}>{q.label}</option>
-          {/each}
-        </select>
-      </label>
-      <label>
-        Format
-        {#if choice.quality === "audio"}
-          <select bind:value={choice.audioFormat}>
-            {#each formats as f (f.value)}
-              <option value={f.value}>{f.label}</option>
-            {/each}
-          </select>
-        {:else}
-          <select bind:value={choice.container}>
-            {#each formats as f (f.value)}
-              <option value={f.value}>{f.label}</option>
-            {/each}
-          </select>
-        {/if}
-      </label>
-      {#if startError}
-        <p class="error" role="alert">{startError}</p>
-      {/if}
-    </div>
+    {#if settings}
+      <div class="toolbar">
+        <ChoicePicker value={choiceOf(settings)} onchange={saveChoice} />
+      </div>
+    {/if}
+    {#if errorText}
+      <p class="error" role="alert">{errorText}</p>
+    {/if}
 
     {#if items.length > 0}
       <ul class="list" aria-label="Downloads">
@@ -173,6 +233,11 @@
               items = remove(items, item.id);
               void start(item.url);
             }}
+            onstart={() => {
+              items = remove(items, item.id);
+              void start(item.url, item.choice ?? undefined);
+            }}
+            onchoice={(c) => (items = setChoice(items, item.id, c))}
           />
         {/each}
       </ul>
@@ -185,6 +250,17 @@
     <span>DropVid{info ? ` ${info.app}` : ""}</span>
     {#if foot.text}
       <span class="engine" data-tone={foot.tone}>{foot.text}</span>
+    {/if}
+    {#if settings && mode === "ready"}
+      <button
+        class="gear"
+        aria-label="Settings"
+        title="Settings"
+        aria-pressed={showSettings}
+        onclick={() => (showSettings = !showSettings)}
+      >
+        <Icon name="gear" size={14} />
+      </button>
     {/if}
   </footer>
 </main>
@@ -295,21 +371,9 @@
     font-size: 0.75rem;
     color: var(--gray-11);
   }
-  .toolbar label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  select {
-    padding: 2px 4px;
-    border: 1px solid var(--gray-6);
-    border-radius: 6px;
-    background: var(--gray-1);
-    color: var(--gray-12);
-    font: inherit;
-  }
   .error {
     margin: 0;
+    font-size: 0.75rem;
     color: var(--red-11);
     overflow-wrap: anywhere;
   }
@@ -325,13 +389,31 @@
   }
   .status {
     display: flex;
-    justify-content: space-between;
+    align-items: center;
     gap: 12px;
     font-family: var(--font-mono);
     font-size: 0.65rem;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--gray-11);
+  }
+  .status > :first-child {
+    margin-right: auto;
+  }
+  .gear {
+    display: inline-flex;
+    padding: 2px;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: var(--gray-11);
+    cursor: pointer;
+  }
+  .gear[aria-pressed="true"] {
+    color: var(--blue-11);
+  }
+  .gear:focus-visible {
+    outline: 2px solid var(--blue-8);
   }
   .engine {
     overflow: hidden;

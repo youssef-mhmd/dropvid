@@ -6,6 +6,7 @@ import {
   footer,
   initialEngine,
   reduce,
+  reportSummary,
 } from "./engineStatus";
 
 const ready: EngineStatus = {
@@ -119,5 +120,42 @@ describe("engine status", () => {
       }),
     ).toBe("Downloading yt-dlp · 1.0 MB");
     expect(activityPercent({ kind: "checking", tool: "yt-dlp" })).toBeNull();
+  });
+});
+
+describe("reportSummary", () => {
+  it("summarises a check", () => {
+    expect(
+      reportSummary({
+        tools: [
+          { tool: "yt-dlp", status: "up_to_date", version: "1" },
+          { tool: "ffmpeg", status: "up_to_date", version: "N" },
+        ],
+      }),
+    ).toBe("Everything is up to date");
+    expect(
+      reportSummary({
+        tools: [{ tool: "yt-dlp", status: "updated", from: "1", to: "2" }],
+      }),
+    ).toBe("Updated: yt-dlp 2");
+    expect(
+      reportSummary({
+        tools: [
+          { tool: "yt-dlp", status: "check_failed", version: "1", reason: "x" },
+        ],
+      }),
+    ).toBe("Couldn't reach GitHub — using the installed versions");
+    expect(
+      reportSummary({
+        tools: [
+          {
+            tool: "ffmpeg",
+            status: "update_failed",
+            version: "N",
+            reason: "x",
+          },
+        ],
+      }),
+    ).toBe("FFmpeg update failed — using the installed version");
   });
 });
