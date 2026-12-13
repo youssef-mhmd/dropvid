@@ -11,16 +11,15 @@ use std::time::Duration;
 
 use dropvid_engine::Engine;
 use dropvid_engine::jobs::{
-    AudioFormat, Container, DownloadOptions, Failure, JobEvent, JobHandle, Progress, Quality,
-    Stage, VideoInfo,
+    AudioFormat, Container, Failure, JobEvent, JobHandle, Progress, Quality, Stage, VideoInfo,
 };
-use dropvid_engine::paths::default_download_dir;
 use dropvid_engine::providers::Validation;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use tokio_util::sync::CancellationToken;
 
+use crate::settings::SettingsState;
 use crate::updates;
 
 /// How long app exit waits for cancelled jobs to stop their processes (NF-3).
@@ -131,29 +130,47 @@ pub fn route(id: u64, event: JobEvent) -> Option<(&'static str, Payload)> {
     })
 }
 
-/// Validates `text` again (the engine is the source of truth, UI-4) and starts
-/// downloading it into the Downloads folder. Progress arrives as `download://*` events.
+/// Per-download overrides of the saved quality and formats.
+#[derive(Debug, Default, Deserialize)]
+pub struct Choice {
+    quality: Option<Quality>,
+    container: Option<Container>,
+    audio_format: Option<AudioFormat>,
+}
+
+/// Validates `text` again (the engine is the source of truth, UI-4) and queues a
+/// download into the folder from the settings. `choice` overrides the saved
+/// quality and formats for this one download.
+/// Progress arrives as `download://*` events.
 #[tauri::command]
 pub async fn start_download(
     app: AppHandle,
     engine: State<'_, Engine>,
     downloads: State<'_, Downloads>,
+    settings: State<'_, SettingsState>,
     text: String,
-    quality: Option<Quality>,
-    container: Option<Container>,
-    audio_format: Option<AudioFormat>,
+    choice: Option<Choice>,
 ) -> Result<Started, String> {
     let text: String = text.chars().take(8192).collect();
     let url = match engine.validate(&text) {
         Validation::Supported(url) => url,
         other => return Err(other.message()),
     };
-    let output_dir =
-        default_download_dir().ok_or_else(|| "Couldn't find your Downloads folder".to_owned())?;
-    let mut options = DownloadOptions::new(&output_dir);
-    options.quality = quality.unwrap_or_default();
-    options.container = container.unwrap_or_default();
-    options.audio_format = audio_format.unwrap_or_default();
+    let settings = settings.get();
+    let output_dir = settings
+        .output_dir()
+        .ok_or_else(|| "Couldn't find your Downloads folder — choose one in Settings".to_owned())?;
+    let mut options = settings.download_options(&output_dir);
+    let choice = choice.unwrap_or_default();
+    if let Some(q) = choice.quality {
+        options.quality = q;
+    }
+    if let Some(c) = choice.container {
+        options.container = c;
+    }
+    if let Some(a) = choice.audio_format {
+        options.audio_format = a;
+    }
 
     let canonical = url.url().to_string();
     let handle = engine.download(url, options);

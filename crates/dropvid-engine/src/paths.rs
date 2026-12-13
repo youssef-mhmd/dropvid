@@ -67,6 +67,11 @@ impl Paths {
         self.data_dir.join("cache").join("yt-dlp")
     }
 
+    /// `settings.json` (PRD §6.5).
+    pub fn settings_path(&self) -> PathBuf {
+        self.config_dir.join("settings.json")
+    }
+
     pub fn log_dir(&self) -> PathBuf {
         self.data_dir.join("logs")
     }

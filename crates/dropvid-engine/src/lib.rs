@@ -7,16 +7,19 @@
 //! - [`tools`]   — tool catalog (which asset per platform), `manifest.json`, version dirs, leases
 //! - [`updater`] — release check, download, SHA-256 verify, install, single-flight (PRD §6.3)
 //! - [`providers`] — which links are supported (`Provider`, `YouTubeProvider`)
-//! - [`jobs`]    — running yt-dlp: progress, cancellation, output files
+//! - [`jobs`]    — running yt-dlp: queue, progress, cancellation, output files
+//! - [`settings`] — the user's settings file (PRD §6.5)
 //! - [`Engine`]  — the front door tying these together
 
 mod engine;
 pub mod error;
+mod fsutil;
 pub mod jobs;
 pub mod logging;
 pub mod paths;
 pub mod platform;
 pub mod providers;
+pub mod settings;
 pub mod tools;
 pub mod updater;
 
@@ -24,6 +27,7 @@ pub use engine::Engine;
 pub use error::{Error, Result};
 pub use paths::Paths;
 pub use platform::Platform;
+pub use settings::Settings;
 
 /// Version of the engine crate.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

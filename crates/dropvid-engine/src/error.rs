@@ -67,6 +67,9 @@ pub enum Error {
     /// `manifest.json` could not be written.
     #[error("could not write the tool manifest: {0}")]
     Manifest(String),
+
+    #[error("could not write the settings: {0}")]
+    Settings(String),
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

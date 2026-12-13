@@ -1,7 +1,6 @@
 //! `bin/manifest.json`: what is installed (PRD EN-1).
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -89,27 +88,8 @@ impl Manifest {
 
     /// Writes the manifest atomically: temp file in the same dir, fsync, rename.
     pub fn save(&self, path: &Path) -> Result<()> {
-        let dir = path
-            .parent()
-            .ok_or_else(|| Error::Manifest(format!("no parent dir for {}", path.display())))?;
-        std::fs::create_dir_all(dir).map_err(|e| Error::io(dir, e))?;
         let json = serde_json::to_vec_pretty(self).map_err(|e| Error::Manifest(e.to_string()))?;
-
-        let tmp = dir.join(format!(".manifest.{}.tmp", std::process::id()));
-        let write = || -> std::io::Result<()> {
-            let mut f = std::fs::File::create(&tmp)?;
-            f.write_all(&json)?;
-            f.sync_all()?;
-            Ok(())
-        };
-        if let Err(e) = write() {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(Error::io(&tmp, e));
-        }
-        std::fs::rename(&tmp, path).map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            Error::io(path, e)
-        })
+        crate::fsutil::write_atomic(path, &json)
     }
 }
 
