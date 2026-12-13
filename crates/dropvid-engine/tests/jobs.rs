@@ -425,11 +425,12 @@ impl Recorder {
     }
 
     async fn finish(self) -> (Vec<JobEvent>, JobEvent) {
-        tokio::time::timeout(Duration::from_secs(30), self.task)
+        let Self { events, task } = self;
+        tokio::time::timeout(Duration::from_secs(30), task)
             .await
             .expect("job timed out")
             .unwrap();
-        let events = self.events();
+        let events = events.lock().unwrap().clone();
         let last = events.last().cloned().expect("no events");
         (events, last)
     }
