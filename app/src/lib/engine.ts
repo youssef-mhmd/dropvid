@@ -92,6 +92,10 @@ export function onEngineEvent(
 // ---- Downloads (src-tauri/src/downloads.rs) ----
 
 export type Quality = "best" | "1080p" | "720p" | "audio";
+/** Video file format. MP4 falls back to MKV only if the streams can't fit (DL-4). */
+export type Container = "mp4" | "mkv";
+/** Audio-only file format. */
+export type AudioFormat = "m4a" | "mp3";
 
 export type Stage =
   | "checking_updates"
@@ -142,12 +146,15 @@ export type DownloadEvent =
 
 export type Started = { id: number; url: string; output_dir: string };
 
+export type Choice = {
+  quality: Quality;
+  container: Container;
+  audioFormat: AudioFormat;
+};
+
 /** Starts a download. Rejects with a message string. */
-export function startDownload(
-  text: string,
-  quality: Quality,
-): Promise<Started> {
-  return invoke<Started>("start_download", { text, quality });
+export function startDownload(text: string, choice: Choice): Promise<Started> {
+  return invoke<Started>("start_download", { text, ...choice });
 }
 
 export function cancelDownload(id: number): Promise<void> {

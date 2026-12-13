@@ -127,9 +127,17 @@ pub(crate) fn ytdlp_args(input: &ArgsInput<'_>) -> Vec<OsString> {
     };
     match input.options.quality {
         Quality::Best => {
-            for a in ["-f", "bv*+ba/b", "--merge-output-format", merge] {
-                push(a);
+            push("-f");
+            push("bv*+ba/b");
+            // MP4 chosen: among the highest resolution/frame rate, prefer streams
+            // that fit MP4 without re-encoding (H.264/AV1 + AAC) over WebM
+            // (VP9 + Opus), which would force the MKV fallback.
+            if input.options.container == Container::Mp4 {
+                push("-S");
+                push("res,fps,ext:mp4:m4a");
             }
+            push("--merge-output-format");
+            push(merge);
         }
         Quality::P1080 | Quality::P720 => {
             let height = if input.options.quality == Quality::P1080 {
@@ -254,7 +262,12 @@ mod tests {
         let args = build(&o);
         assert_eq!(value_of(&args, "-f"), Some("bv*+ba/b"));
         assert_eq!(value_of(&args, "--merge-output-format"), Some("mp4/mkv"));
-        assert_eq!(value_of(&args, "-S"), None);
+        assert_eq!(value_of(&args, "-S"), Some("res,fps,ext:mp4:m4a"));
+
+        o.container = Container::Mkv;
+        let args = build(&o);
+        assert_eq!(value_of(&args, "-S"), None, "MKV takes any codec");
+        assert_eq!(value_of(&args, "--merge-output-format"), Some("mkv"));
 
         o.quality = Quality::P720;
         o.container = Container::Mkv;

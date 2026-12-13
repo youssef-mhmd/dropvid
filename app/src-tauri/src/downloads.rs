@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use dropvid_engine::Engine;
 use dropvid_engine::jobs::{
-    DownloadOptions, Failure, JobEvent, JobHandle, Progress, Quality, Stage, VideoInfo,
+    AudioFormat, Container, DownloadOptions, Failure, JobEvent, JobHandle, Progress, Quality,
+    Stage, VideoInfo,
 };
 use dropvid_engine::paths::default_download_dir;
 use dropvid_engine::providers::Validation;
@@ -139,6 +140,8 @@ pub async fn start_download(
     downloads: State<'_, Downloads>,
     text: String,
     quality: Option<Quality>,
+    container: Option<Container>,
+    audio_format: Option<AudioFormat>,
 ) -> Result<Started, String> {
     let text: String = text.chars().take(8192).collect();
     let url = match engine.validate(&text) {
@@ -149,6 +152,8 @@ pub async fn start_download(
         default_download_dir().ok_or_else(|| "Couldn't find your Downloads folder".to_owned())?;
     let mut options = DownloadOptions::new(&output_dir);
     options.quality = quality.unwrap_or_default();
+    options.container = container.unwrap_or_default();
+    options.audio_format = audio_format.unwrap_or_default();
 
     let canonical = url.url().to_string();
     let handle = engine.download(url, options);

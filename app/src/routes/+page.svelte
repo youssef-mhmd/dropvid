@@ -25,19 +25,11 @@
     startDownload,
     type AppInfo,
     type DownloadEvent,
-    type Quality,
+    type Choice,
     type SupportedLink,
   } from "$lib/engine";
   import { footer, initialEngine, reduce } from "$lib/engineStatus";
-
-  const QUALITIES: { value: Quality; label: string }[] = [
-    { value: "best", label: "Best" },
-    { value: "1080p", label: "1080p" },
-    { value: "720p", label: "720p" },
-    { value: "audio", label: "Audio only (M4A)" },
-  ];
-  // Kept in localStorage until the settings file lands in v0.5 (PRD §6.5).
-  const QUALITY_KEY = "dropvid.quality";
+  import { QUALITIES, formatsFor, loadChoice, saveChoice } from "$lib/choice";
 
   let info = $state<AppInfo | null>(null);
   let engine = $state(initialEngine);
@@ -48,19 +40,13 @@
   let backlog: DownloadEvent[] = [];
   let startError = $state<string | null>(null);
   let announce = $state("");
-  let quality = $state<Quality>(loadQuality());
+  let choice = $state<Choice>(loadChoice());
+  const formats = $derived(formatsFor(choice.quality));
   const foot = $derived(footer(engine));
   const unlisten: (() => void)[] = [];
 
-  function loadQuality(): Quality {
-    const saved = globalThis.localStorage?.getItem(QUALITY_KEY);
-    return QUALITIES.some((q) => q.value === saved)
-      ? (saved as Quality)
-      : "best";
-  }
-
   $effect(() => {
-    globalThis.localStorage?.setItem(QUALITY_KEY, quality);
+    saveChoice(choice);
   });
 
   function onDownload(e: DownloadEvent) {
@@ -112,7 +98,7 @@
   async function start(url: string) {
     startError = null;
     try {
-      const started = await startDownload(url, quality);
+      const started = await startDownload(url, choice);
       const next = addWithBacklog(
         items,
         newItem(started.id, started.url),
@@ -147,11 +133,27 @@
     <div class="toolbar">
       <label>
         Quality
-        <select bind:value={quality}>
+        <select bind:value={choice.quality}>
           {#each QUALITIES as q (q.value)}
             <option value={q.value}>{q.label}</option>
           {/each}
         </select>
+      </label>
+      <label>
+        Format
+        {#if choice.quality === "audio"}
+          <select bind:value={choice.audioFormat}>
+            {#each formats as f (f.value)}
+              <option value={f.value}>{f.label}</option>
+            {/each}
+          </select>
+        {:else}
+          <select bind:value={choice.container}>
+            {#each formats as f (f.value)}
+              <option value={f.value}>{f.label}</option>
+            {/each}
+          </select>
+        {/if}
       </label>
       {#if startError}
         <p class="error" role="alert">{startError}</p>

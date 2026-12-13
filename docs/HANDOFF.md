@@ -44,12 +44,11 @@ Done (see `docs/MILESTONES.md` § v0.4):
   `open_file` / `show_in_folder` by job id, `download://{progress,info,done,error,cancelled}`, cancel on
   exit). Event JSON is pinned by unit tests; keep `app/src/lib/engine.ts` in step.
 - UI: `FirstRun.svelte` (EN-7), `DownloadCard.svelte`, pure state in `downloads.ts` / `engineStatus.ts`
-  (vitest), quality picker in localStorage, footer notices.
+  (vitest), Quality + Format pickers (`choice.ts`, localStorage until v0.5), footer notices.
 - Verified on Windows 11: fresh install → setup → YouTube download into Downloads.
 
 Left:
 - Check by hand on Windows: Open file, Show in folder, Cancel (partials gone), offline notice.
-- Decide whether "Best" should prefer an MP4 (H.264, usually ≤ 1080p) over a higher-resolution MKV.
 - Linux and macOS runs; then version `0.4.0` (Cargo.toml, app/package.json, tauri.conf.json), and the
   maintainer tags `v0.4`.
 
