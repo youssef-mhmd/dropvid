@@ -1,4 +1,4 @@
-//! Shared test helpers: a mock github.com serving fake yt-dlp / FFmpeg releases.
+//! Shared test helpers: a mock github.com serving fake yt-dlp / FFmpeg / Deno releases.
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -17,6 +17,9 @@ pub const YTDLP_ASSET: &str = "yt-dlp_linux";
 pub const FF_REPO: &str = "yt-dlp/FFmpeg-Builds";
 pub const FF_SUMS: &str = "checksums.sha256";
 pub const FF_ASSET: &str = "ffmpeg-master-latest-linux64-gpl.tar.xz";
+pub const DENO_REPO: &str = "denoland/deno";
+pub const DENO_ASSET: &str = "deno-x86_64-unknown-linux-gnu.zip";
+pub const DENO_SUMS: &str = "deno-x86_64-unknown-linux-gnu.zip.sha256sum";
 
 pub fn sha256(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
@@ -51,6 +54,16 @@ pub fn fake_ffmpeg_tar_xz(version: &str) -> Vec<u8> {
         lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
     xz.write_all(&tar.into_inner().unwrap()).unwrap();
     xz.finish().unwrap()
+}
+
+pub fn fake_deno_zip(version: &str) -> Vec<u8> {
+    let script =
+        format!("#!/bin/sh\necho 'deno {version} (stable, release, x86_64-unknown-linux-gnu)'\n");
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zip.start_file("deno", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(script.as_bytes()).unwrap();
+    zip.finish().unwrap().into_inner()
 }
 
 /// A mock github.com serving one release per repo.
@@ -123,6 +136,18 @@ impl Upstream {
             FF_SUMS,
             FF_ASSET,
             fake_ffmpeg_tar_xz(build),
+            None,
+        )
+        .await;
+    }
+
+    pub async fn deno(&self, version: &str) {
+        self.release(
+            DENO_REPO,
+            &format!("v{version}"),
+            DENO_SUMS,
+            DENO_ASSET,
+            fake_deno_zip(version),
             None,
         )
         .await;

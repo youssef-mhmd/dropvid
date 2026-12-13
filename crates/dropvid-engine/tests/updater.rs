@@ -30,6 +30,7 @@ async fn fresh_install_then_up_to_date() {
     let up = Upstream::start().await;
     up.ytdlp("2026.01.01").await;
     up.ffmpeg("N-1-gaaaa-20260101").await;
+    up.deno("2.0.0").await;
     let tmp = tempfile::tempdir().unwrap();
     let u = updater(&tmp, up.client());
 
@@ -107,6 +108,7 @@ async fn new_release_is_installed_and_old_version_removed() {
     let up = Upstream::start().await;
     up.ytdlp("2026.01.01").await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
     let tmp = tempfile::tempdir().unwrap();
     let u = updater(&tmp, up.client());
     drop(u.ensure_ready().await.unwrap());
@@ -115,6 +117,7 @@ async fn new_release_is_installed_and_old_version_removed() {
     up.reset().await;
     up.ytdlp("2026.02.02").await;
     up.ffmpeg("N-1").await; // unchanged
+    up.deno("2.0.0").await;
 
     let ready = u.ensure_ready().await.unwrap();
     match ready.report.get(ToolId::YtDlp) {
@@ -142,6 +145,7 @@ async fn running_jobs_keep_their_version() {
     let up = Upstream::start().await;
     up.ytdlp("2026.01.01").await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
     let tmp = tempfile::tempdir().unwrap();
     let u = updater(&tmp, up.client());
     let job = u.ensure_ready().await.unwrap(); // a "download" in progress
@@ -150,6 +154,7 @@ async fn running_jobs_keep_their_version() {
     up.reset().await;
     up.ytdlp("2026.02.02").await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
     let next = u.ensure_ready().await.unwrap();
     assert_ne!(next.lease.executable(ToolId::YtDlp).unwrap(), job_exe);
     assert!(job_exe.is_file(), "in-use binary must not be removed");
@@ -165,6 +170,7 @@ async fn checksum_mismatch_keeps_installed_version() {
     let up = Upstream::start().await;
     up.ytdlp("2026.01.01").await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
     let tmp = tempfile::tempdir().unwrap();
     let u = updater(&tmp, up.client());
     drop(u.ensure_ready().await.unwrap());
@@ -182,6 +188,7 @@ async fn checksum_mismatch_keeps_installed_version() {
     )
     .await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
 
     let ready = u.ensure_ready().await.unwrap();
     match ready.report.get(ToolId::YtDlp) {
@@ -220,6 +227,7 @@ async fn checksum_mismatch_without_install_is_fatal() {
     )
     .await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
     let tmp = tempfile::tempdir().unwrap();
     let u = updater(&tmp, up.client());
     let err = u.ensure_ready().await.unwrap_err();
@@ -240,6 +248,7 @@ async fn offline_uses_installed_version() {
     let up = Upstream::start().await;
     up.ytdlp("2026.01.01").await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
     let tmp = tempfile::tempdir().unwrap();
     drop(updater(&tmp, up.client()).ensure_ready().await.unwrap());
 
@@ -271,6 +280,7 @@ async fn rate_limited_check_fails_open() {
     let up = Upstream::start().await;
     up.ytdlp("2026.01.01").await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
     let tmp = tempfile::tempdir().unwrap();
     let u = updater(&tmp, up.client());
     drop(u.ensure_ready().await.unwrap());
@@ -294,6 +304,7 @@ async fn concurrent_callers_share_one_check() {
     let up = Upstream::start().await;
     up.ytdlp("2026.01.01").await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
     let tmp = tempfile::tempdir().unwrap();
     let u = updater(&tmp, up.client());
 
@@ -310,7 +321,7 @@ async fn concurrent_callers_share_one_check() {
         .into_iter()
         .filter(|r| r.url.path().contains("/releases/latest/"))
         .count();
-    assert_eq!(probes, 2, "one probe per tool for all five callers");
+    assert_eq!(probes, 3, "one probe per tool for all five callers");
 }
 
 #[tokio::test]
@@ -363,6 +374,7 @@ async fn progress_events_are_emitted() {
     let up = Upstream::start().await;
     up.ytdlp("2026.01.01").await;
     up.ffmpeg("N-1").await;
+    up.deno("2.0.0").await;
     let tmp = tempfile::tempdir().unwrap();
     let events = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&events);

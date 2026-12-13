@@ -34,7 +34,11 @@ export function reduce(state: EngineState, e: EngineEvent): EngineState {
   return { ...state, activity: e.event.kind === "finished" ? null : e.event };
 }
 
-const NAMES: Record<ToolId, string> = { "yt-dlp": "yt-dlp", ffmpeg: "FFmpeg" };
+const NAMES: Record<ToolId, string> = {
+  "yt-dlp": "yt-dlp",
+  ffmpeg: "FFmpeg",
+  deno: "Deno",
+};
 
 export function toolName(tool: ToolId): string {
   return NAMES[tool];

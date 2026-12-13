@@ -59,7 +59,7 @@ export function appInfo(): Promise<AppInfo> {
 
 // ---- Engine status and updates (src-tauri/src/updates.rs) ----
 
-export type ToolId = "yt-dlp" | "ffmpeg";
+export type ToolId = "yt-dlp" | "ffmpeg" | "deno";
 
 /** Mirrors `dropvid_engine::updater::EngineStatus`. */
 export type EngineStatus = {

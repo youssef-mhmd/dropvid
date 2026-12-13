@@ -123,6 +123,7 @@ pub(crate) const FILE_MARK: &str = "[dropvid:file]";
 /// Everything that varies per run.
 pub(crate) struct ArgsInput<'a> {
     pub ffmpeg_dir: &'a Path,
+    pub deno: &'a Path,
     pub job_dir: &'a Path,
     pub cache_dir: &'a Path,
     pub options: &'a DownloadOptions,
@@ -131,6 +132,17 @@ pub(crate) struct ArgsInput<'a> {
 }
 
 /// The full yt-dlp argument vector. Never passed through a shell (CLAUDE.md).
+/// Only the managed Deno, never one on `PATH`. YouTube needs a JavaScript runtime
+/// for its challenges; without one formats go missing and downloads get HTTP 403.
+/// yt-dlp splits the value at the first `:`, so Windows paths are fine.
+pub(crate) fn push_js_runtime(args: &mut Vec<OsString>, deno: &Path) {
+    args.push("--no-js-runtimes".into());
+    args.push("--js-runtimes".into());
+    let mut runtime = OsString::from("deno:");
+    runtime.push(deno);
+    args.push(runtime);
+}
+
 pub(crate) fn ytdlp_args(input: &ArgsInput<'_>) -> Vec<OsString> {
     let mut args: Vec<OsString> = Vec::new();
     let mut push = |a: &str| args.push(a.into());
@@ -224,6 +236,7 @@ pub(crate) fn ytdlp_args(input: &ArgsInput<'_>) -> Vec<OsString> {
 
     args.push("--ffmpeg-location".into());
     args.push(input.ffmpeg_dir.into());
+    push_js_runtime(&mut args, input.deno);
     args.push("--cache-dir".into());
     args.push(input.cache_dir.into());
     let mut home = OsString::from("home:");
@@ -248,6 +261,7 @@ mod tests {
         let url = url::Url::parse("https://www.youtube.com/watch?v=dQw4w9WgXcQ").unwrap();
         ytdlp_args(&ArgsInput {
             ffmpeg_dir: Path::new("/bin/ff"),
+            deno: Path::new("/bin/deno/deno"),
             job_dir: Path::new("/out/.dropvid-1"),
             cache_dir: Path::new("/cache"),
             options,
@@ -278,6 +292,14 @@ mod tests {
             assert!(args.iter().any(|a| a == flag), "missing {flag}");
         }
         assert_eq!(value_of(&args, "--ffmpeg-location"), Some("/bin/ff"));
+        assert_eq!(
+            value_of(&args, "--js-runtimes"),
+            Some("deno:/bin/deno/deno"),
+            "managed Deno for YouTube's challenges"
+        );
+        let clear = args.iter().position(|a| a == "--no-js-runtimes").unwrap();
+        let set = args.iter().position(|a| a == "--js-runtimes").unwrap();
+        assert!(clear < set, "defaults (Deno on PATH) are cleared first");
         assert_eq!(value_of(&args, "-P"), Some("home:/out/.dropvid-1"));
         let n = args.len();
         assert_eq!(args[n - 2], "--");

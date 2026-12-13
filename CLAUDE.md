@@ -4,7 +4,7 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-**DropVid** — a desktop app (Tauri v2 + Rust) that downloads videos when you drag a link onto the window. The UI detects a link-shaped drag *before* it's dropped. Downloads go through `dropvid-engine`, a Rust library that manages its own yt-dlp and FFmpeg and **checks their official GitHub releases for updates before every download**. v1 supports YouTube only.
+**DropVid** — a desktop app (Tauri v2 + Rust) that downloads videos when you drag a link onto the window. The UI detects a link-shaped drag *before* it's dropped. Downloads go through `dropvid-engine`, a Rust library that manages its own yt-dlp, FFmpeg and Deno (yt-dlp's JavaScript runtime for YouTube) and **checks their official GitHub releases for updates before every download**. v1 supports YouTube only.
 
 - Product spec: [`docs/PRD.md`](docs/PRD.md) — requirement IDs (`UI-*`, `DL-*`, `EN-*`, `NF-*`) are referenced in code comments, commits and PRs.
 - Roadmap: [`docs/MILESTONES.md`](docs/MILESTONES.md) — work through milestones in order; tick boxes as items land.
@@ -56,7 +56,7 @@ cargo build --workspace
 cargo test --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo run -p dropvid-cli -- engine status       # installed yt-dlp/FFmpeg
+cargo run -p dropvid-cli -- engine status       # installed yt-dlp/FFmpeg/Deno
 cargo run -p dropvid-cli -- engine update       # check GitHub + install (real network)
 cargo run -p dropvid-cli -- check <url>         # is this link supported?
 cargo run -p dropvid-cli -- download <url> -q 720p --out <dir>
@@ -78,10 +78,10 @@ Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates
 ### Engine
 - The engine must stay UI-agnostic: no Tauri types in `dropvid-engine`. The app talks to it through commands/events in `app/src-tauri`.
 - **Every download calls the updater first.** Binary paths come only from `Updater::ensure_ready()` (a `ToolLease`); hold the lease for the whole job and don't build tool paths any other way. Update checks are **fail-open**: offline/rate-limited → continue with installed binaries and report it; only "not installed at all" is fatal.
-- Only use the managed binaries in the app data dir. Never fall back to yt-dlp/FFmpeg on `PATH`.
+- Only use the managed binaries in the app data dir. Never fall back to yt-dlp/FFmpeg/Deno on `PATH`.
 - Only download binaries from the repos in PRD §6.4 (`tools/catalog.rs`), over HTTPS to github.com / *.githubusercontent.com, and **verify SHA-256 before unpacking or making anything executable**. New versions go in a new version dir; never modify or delete a leased one.
 - Release checks use plain github.com URLs (redirect of `releases/latest/download/…`), not the REST API.
-- Spawn yt-dlp with `--ignore-config`, `--no-update` (DropVid owns updates), `--ffmpeg-location <managed>`, `--no-playlist`, and put `--` before the URL (`jobs/options.rs`). Pass args as a vector — never through a shell. Listing a playlist/channel (`collections.rs`) is the one run without `--no-playlist`: it uses `--flat-playlist` and downloads nothing; it still gets yt-dlp from `ensure_ready()`.
+- Spawn yt-dlp with `--ignore-config`, `--no-update` (DropVid owns updates), `--ffmpeg-location <managed>`, `--no-js-runtimes --js-runtimes deno:<managed>` (YouTube needs a JS runtime; without one, HTTP 403), `--no-playlist`, and put `--` before the URL (`jobs/options.rs`). Pass args as a vector — never through a shell. Listing a playlist/channel (`collections.rs`) is the one run without `--no-playlist`: it uses `--flat-playlist` and downloads nothing; it still gets yt-dlp from `ensure_ready()`.
 - Playlists and channels are browsed, then each picked video is downloaded as its own job. Never hand a playlist or channel URL to a download job.
 - yt-dlp prints our `[dropvid:*]` marker lines on **both** stdout (download progress, info, file) and stderr (post-processing); parse both.
 - Jobs take their place in the download queue in `Engine::download`, before spawning, so order follows requests. Queued jobs check for updates only when they get a slot.

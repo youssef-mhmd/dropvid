@@ -1056,7 +1056,7 @@ dependencies = [
 
 [[package]]
 name = "dropvid-app"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "dropvid-engine",
  "serde",
@@ -1073,7 +1073,7 @@ dependencies = [
 
 [[package]]
 name = "dropvid-cli"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -1085,7 +1085,7 @@ dependencies = [
 
 [[package]]
 name = "dropvid-engine"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "directories",
  "flate2",

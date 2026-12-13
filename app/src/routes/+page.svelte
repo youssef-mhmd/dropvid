@@ -162,7 +162,7 @@
 
   onDestroy(() => unlisten.forEach((u) => u()));
 
-  /** First run: fetch yt-dlp and FFmpeg (EN-7). */
+  /** First run: fetch yt-dlp, FFmpeg and Deno (EN-7). */
   async function install() {
     mode = "setup";
     setupError = null;

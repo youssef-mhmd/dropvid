@@ -93,7 +93,10 @@ pub(crate) async fn list(
         message: "Couldn't install the download engine — check your connection".into(),
         details: Some(e.to_string()),
     })?;
-    let Some(ytdlp) = ready.lease.executable(ToolId::YtDlp) else {
+    let (Some(ytdlp), Some(deno)) = (
+        ready.lease.executable(ToolId::YtDlp),
+        ready.lease.executable(ToolId::Deno),
+    ) else {
         return Err(Failure {
             kind: FailureKind::EngineUnavailable,
             message: "The download engine is incomplete".into(),
@@ -102,7 +105,7 @@ pub(crate) async fn list(
     };
     let start = req.start.max(1);
     let count = req.count.clamp(1, MAX_PAGE);
-    let args = ytdlp_args(&req, start, count);
+    let args = ytdlp_args(&req, &deno, start, count);
     tracing::debug!(?args, "listing with yt-dlp");
 
     let output = match tokio::time::timeout(TIMEOUT, run(&ytdlp, &args)).await {
@@ -130,7 +133,7 @@ pub(crate) async fn list(
 
 /// `--flat-playlist -J` for entries `start..=start+count`: one more than asked,
 /// to learn whether there is a next page.
-fn ytdlp_args(req: &ListRequest<'_>, start: usize, count: usize) -> Vec<OsString> {
+fn ytdlp_args(req: &ListRequest<'_>, deno: &Path, start: usize, count: usize) -> Vec<OsString> {
     let mut args: Vec<OsString> = [
         "--ignore-config",
         "--no-update",
@@ -145,6 +148,7 @@ fn ytdlp_args(req: &ListRequest<'_>, start: usize, count: usize) -> Vec<OsString
     args.push(format!("{start}:{}", start + count).into());
     args.push("--cache-dir".into());
     args.push(req.cache_dir.into());
+    crate::jobs::push_js_runtime(&mut args, deno);
     for a in req.provider_args {
         args.push(a.into());
     }
@@ -485,7 +489,7 @@ mod tests {
             start: 31,
             count: 30,
         };
-        let args: Vec<String> = ytdlp_args(&req, 31, 30)
+        let args: Vec<String> = ytdlp_args(&req, Path::new("/bin/deno"), 31, 30)
             .into_iter()
             .map(|a| a.into_string().unwrap())
             .collect();

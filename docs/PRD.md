@@ -31,7 +31,7 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 | G2 | Tell the user what will happen **before** they drop | Drop-zone state updates within 50 ms of the drag entering the window |
 | G3 | Never download with stale tools | 100% of downloads preceded by an update check (or an explicit, logged "check failed, using cached version") |
 | G4 | Fast and reliable | Cold start < 1 s; idle memory < 80 MB; no crash on bad input |
-| G5 | Zero manual setup | First launch fetches yt-dlp and FFmpeg automatically |
+| G5 | Zero manual setup | First launch fetches yt-dlp, FFmpeg and Deno automatically |
 
 ### Non-goals (v1)
 
@@ -94,7 +94,7 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 
 ### 6.3 Engine and tool updates
 
-The engine is a Rust library crate (`dropvid-engine`) that the app calls. It owns the yt-dlp and FFmpeg binaries; it never relies on copies on the user's `PATH`.
+The engine is a Rust library crate (`dropvid-engine`) that the app calls. It owns the yt-dlp, FFmpeg and Deno binaries; it never relies on copies on the user's `PATH`.
 
 | ID | Requirement |
 |----|-------------|
@@ -105,7 +105,7 @@ The engine is a Rust library crate (`dropvid-engine`) that the app calls. It own
 | EN-5 | **Fail-open:** if the check fails (offline, timeout > 5 s, HTTP 403/429 rate limit), the download continues with the installed version and the UI shows a non-blocking notice. If no binary is installed at all, the download fails with a clear "Couldn't install the engine — check your connection" message. |
 | EN-6 | Concurrent downloads share one update check: if a check/update is in progress, other downloads wait for it and reuse its result. Updates install side-by-side in a new version dir; a running job holds a lease on the version it started with, and old versions are deleted only when no lease holds them. |
 | EN-7 | First launch runs the install automatically with a visible progress screen. |
-| EN-8 | Settings show installed versions of yt-dlp and FFmpeg and a "Check now" button. |
+| EN-8 | Settings show installed versions of yt-dlp, FFmpeg and Deno and a "Check now" button. |
 | EN-9 | The engine spawns yt-dlp with explicit arguments (`--ignore-config`, `--no-update`, `--no-playlist`, `--ffmpeg-location` pointing at the managed FFmpeg, `--newline`, `--print` for video info and the final path, `--progress-template` for download and post-processing progress, `--` before the URL) and parses its stdout **and stderr** line by line (yt-dlp prints post-processing progress on stderr). yt-dlp's own self-updater is disabled so DropVid is the only thing that updates it. Live and upcoming streams are refused as soon as the video info arrives. Listing a playlist or channel (DL-9, DL-10) runs yt-dlp with `--ignore-config --no-update --flat-playlist --dump-single-json --playlist-items <from>:<to>` and `--` before the URL; it downloads nothing. |
 | EN-10 | The site check is a pluggable `Provider` trait (`matches(url)`, `classify(url) -> {Video, Playlist, Channel, Live, …}`, `ytdlp_args(...)`). v1 ships only `YouTubeProvider` (youtube.com, www/m/music subdomains, youtu.be, /shorts/). Adding a site = adding a provider. |
 | EN-11 | **DropVid updates itself.** On start (after 10 s) and every 6 h, release builds check `latest.json` on the latest (non-pre-release) GitHub release of DropVid's own repo, with Tauri's updater. A newer version is downloaded in the background and its signature checked against the public key built into the app; the user then restarts from the sidebar or Settings ("Restart to update"), which stops running downloads first (NF-3). Settings: "Update DropVid automatically" (default on) and "Check for updates". Installers and `latest.json` are built and signed by `.github/workflows/release.yml` on a version tag (`docs/RELEASING.md`). Failures are quiet for automatic checks and shown for manual ones. |
@@ -117,9 +117,13 @@ The engine is a Rust library crate (`dropvid-engine`) that the app calls. It own
 | yt-dlp | all | `yt-dlp/yt-dlp` | latest | `SHA2-256SUMS` in the release |
 | FFmpeg | Windows, Linux | `yt-dlp/FFmpeg-Builds` | latest (rolling tag `latest`, master builds) | `checksums.sha256` in the release |
 | FFmpeg | macOS | `eugeneware/ffmpeg-static` | **pinned** tag `b6.1.1` (FFmpeg 6.1.1) | **pinned** SHA-256s in the engine source |
+| Deno | all | `denoland/deno` | latest | `<asset>.sha256sum` in the release (`sha256sum` format; PowerShell `Get-FileHash` format on Windows) |
 
 yt-dlp assets: `yt-dlp.exe` / `yt-dlp_arm64.exe` (Windows), `yt-dlp_macos` (macOS, universal), `yt-dlp_linux` / `yt-dlp_linux_aarch64` (Linux).
 FFmpeg assets: `ffmpeg-master-latest-{win64,winarm64}-gpl.zip`, `ffmpeg-master-latest-{linux64,linuxarm64}-gpl.tar.xz`, `{ffmpeg,ffprobe}-darwin-{x64,arm64}.gz`.
+Deno assets: `deno-{x86_64,aarch64}-{pc-windows-msvc,apple-darwin,unknown-linux-gnu}.zip`.
+
+> **Deno (added in v0.7.1).** yt-dlp needs a JavaScript runtime to solve YouTube's challenges; without one most formats are missing and downloads fail with HTTP 403. Deno is the runtime yt-dlp enables by default. yt-dlp is run with `--no-js-runtimes --js-runtimes deno:<managed path>`, so a Deno (or Node, Bun…) on `PATH` is never used.
 
 > **FFmpeg sources (decision D1, decided in v0.1).** The official `FFmpeg/FFmpeg` repo publishes no binaries. `yt-dlp/FFmpeg-Builds` is maintained by the yt-dlp team and includes the patches yt-dlp relies on, but has no macOS builds. The macOS source (`eugeneware/ffmpeg-static`) publishes no checksum files, so its SHA-256s are pinned in the engine and macOS FFmpeg only changes with a DropVid release — it is never installed unverified. Its pinned build is FFmpeg 6.1.1; this is fine for merging streams, which is all DropVid uses FFmpeg for. Revisit if a macOS source with published checksums appears.
 >

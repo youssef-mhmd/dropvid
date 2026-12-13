@@ -20,16 +20,20 @@ pub enum ToolId {
     YtDlp,
     #[serde(rename = "ffmpeg")]
     Ffmpeg,
+    /// JavaScript runtime yt-dlp needs for YouTube (signature/n challenges).
+    #[serde(rename = "deno")]
+    Deno,
 }
 
 impl ToolId {
-    pub const ALL: [ToolId; 2] = [ToolId::YtDlp, ToolId::Ffmpeg];
+    pub const ALL: [ToolId; 3] = [ToolId::YtDlp, ToolId::Ffmpeg, ToolId::Deno];
 
     /// Stable name, also used as the directory name under `bin/`.
     pub fn as_str(&self) -> &'static str {
         match self {
             ToolId::YtDlp => "yt-dlp",
             ToolId::Ffmpeg => "ffmpeg",
+            ToolId::Deno => "deno",
         }
     }
 }

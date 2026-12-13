@@ -512,7 +512,7 @@ fn clear_quarantine(path: &std::path::Path) {
 /// tests, AV interference…); callers fall back to the release tag.
 async fn probe_version(tool: ToolId, exe: &std::path::Path) -> Option<String> {
     let flag = match tool {
-        ToolId::YtDlp => "--version",
+        ToolId::YtDlp | ToolId::Deno => "--version",
         ToolId::Ffmpeg => "-version",
     };
     let mut cmd = tokio::process::Command::new(exe);
@@ -533,7 +533,8 @@ async fn probe_version(tool: ToolId, exe: &std::path::Path) -> Option<String> {
 }
 
 /// `yt-dlp --version` → `2026.12.12`; `ffmpeg -version` →
-/// `ffmpeg version N-129943-ge31778ac9c-20261213 Copyright…` → `N-129943-ge31778ac9c-20261213`.
+/// `ffmpeg version N-129943-ge31778ac9c-20261213 Copyright…` → `N-129943-ge31778ac9c-20261213`;
+/// `deno --version` → `deno 2.9.9 (stable, release, …)` → `2.9.9`.
 fn parse_version(tool: ToolId, stdout: &str) -> Option<String> {
     let line = stdout.lines().next()?.trim();
     let v = match tool {
@@ -542,6 +543,7 @@ fn parse_version(tool: ToolId, stdout: &str) -> Option<String> {
             .strip_prefix("ffmpeg version ")?
             .split_whitespace()
             .next()?,
+        ToolId::Deno => line.strip_prefix("deno ")?.split_whitespace().next()?,
     };
     (!v.is_empty() && v.len() <= 100).then(|| v.to_owned())
 }
@@ -599,6 +601,14 @@ mod tests {
             )
             .as_deref(),
             Some("N-129943-ge31778ac9c-20261213")
+        );
+        assert_eq!(
+            parse_version(
+                ToolId::Deno,
+                "deno 2.9.9 (stable, release, x86_64-pc-windows-msvc)\nv8 14.0\n"
+            )
+            .as_deref(),
+            Some("2.9.9")
         );
         assert_eq!(parse_version(ToolId::Ffmpeg, "garbage"), None);
         assert_eq!(parse_version(ToolId::YtDlp, ""), None);

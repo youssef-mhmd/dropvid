@@ -4,7 +4,11 @@
 //! |--------|-----------------------------------------|----------------------------------------|
 //! | yt-dlp | `yt-dlp/yt-dlp` latest + `SHA2-256SUMS` | same                                   |
 //! | FFmpeg | `yt-dlp/FFmpeg-Builds` latest + `checksums.sha256` | `eugeneware/ffmpeg-static`, pinned tag + pinned SHA-256 |
+//! | Deno   | `denoland/deno` latest + `<asset>.sha256sum` | same                                   |
 //!
+//! yt-dlp needs a JavaScript runtime to solve YouTube's challenges; without one
+//! most formats are missing and downloads fail with HTTP 403. Deno is the
+//! runtime yt-dlp enables by default.
 //! The official `FFmpeg/FFmpeg` repo publishes no binaries. `yt-dlp/FFmpeg-Builds`
 //! has no macOS builds, and the macOS source publishes no checksums, so its
 //! SHA-256s are pinned here and change only with a DropVid release.
@@ -97,7 +101,7 @@ const MACOS_FFMPEG_SHA256: [(&str, &str); 4] = [
 
 /// The sources for every managed tool on `platform`, in install order.
 pub fn catalog(platform: Platform) -> Result<Vec<ToolSource>> {
-    Ok(vec![yt_dlp(platform), ffmpeg(platform)?])
+    Ok(vec![yt_dlp(platform), ffmpeg(platform)?, deno(platform)])
 }
 
 fn yt_dlp(p: Platform) -> ToolSource {
@@ -120,6 +124,37 @@ fn yt_dlp(p: Platform) -> ToolSource {
             archive: Archive::None,
             files: vec![FileSpec {
                 archive_path: String::new(),
+                dest: exe.clone(),
+            }],
+            pinned_sha256: None,
+        }],
+        main_file: exe,
+    }
+}
+
+fn deno(p: Platform) -> ToolSource {
+    let target = match (p.os, p.arch) {
+        (Os::Windows, Arch::X86_64) => "x86_64-pc-windows-msvc",
+        (Os::Windows, Arch::Aarch64) => "aarch64-pc-windows-msvc",
+        (Os::MacOs, Arch::X86_64) => "x86_64-apple-darwin",
+        (Os::MacOs, Arch::Aarch64) => "aarch64-apple-darwin",
+        (Os::Linux, Arch::X86_64) => "x86_64-unknown-linux-gnu",
+        (Os::Linux, Arch::Aarch64) => "aarch64-unknown-linux-gnu",
+    };
+    let asset = format!("deno-{target}.zip");
+    let exe = p.exe("deno");
+    ToolSource {
+        tool: ToolId::Deno,
+        repo: "denoland/deno".into(),
+        release: Release::Latest {
+            // Deno publishes one checksum file per asset.
+            checksums_file: format!("{asset}.sha256sum"),
+        },
+        assets: vec![AssetSpec {
+            name: asset,
+            archive: Archive::Zip,
+            files: vec![FileSpec {
+                archive_path: exe.clone(),
                 dest: exe.clone(),
             }],
             pinned_sha256: None,
@@ -215,7 +250,7 @@ mod tests {
     ];
 
     #[test]
-    fn every_platform_has_both_tools() {
+    fn every_platform_has_every_tool() {
         for p in ALL {
             let sources = catalog(p).unwrap();
             assert_eq!(

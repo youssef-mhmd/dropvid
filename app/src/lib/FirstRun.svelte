@@ -1,5 +1,5 @@
 <!--
-  First launch: installs yt-dlp and FFmpeg from GitHub with visible progress
+  First launch: installs yt-dlp, FFmpeg and Deno from GitHub with visible progress
   (PRD EN-7, G5). Shown instead of the drop zone until the engine is ready.
 -->
 <script lang="ts">
@@ -41,8 +41,8 @@
     {error ? "Setup didn't finish" : "Setting up DropVid"}
   </h1>
   <p class="lead">
-    DropVid downloads videos with yt-dlp and FFmpeg. It's fetching them from
-    their official GitHub releases now. This only happens once.
+    DropVid downloads videos with yt-dlp, FFmpeg and Deno. It's fetching them
+    from their official GitHub releases now. This only happens once.
   </p>
 
   {#if !error}

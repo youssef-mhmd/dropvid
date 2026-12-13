@@ -135,6 +135,7 @@ async fn fixture() -> Fixture {
         .ytdlp_with("2026.01.01", FAKE_YTDLP.as_bytes().to_vec())
         .await;
     upstream.ffmpeg("N-1").await;
+    upstream.deno("2.0.0").await;
     let data = tempfile::tempdir().unwrap();
     let paths = Paths::under(data.path());
     let updater = Updater::with(paths.clone(), LINUX, upstream.client()).unwrap();
@@ -559,6 +560,7 @@ async fn queued_job_picks_up_a_release_published_while_it_waited() {
     script.extend_from_slice(b"\n# 2026.02.01\n");
     f.upstream.ytdlp_with("2026.02.01", script).await;
     f.upstream.ffmpeg("N-1").await;
+    f.upstream.deno("2.0.0").await;
     let second = f.start("hold-2");
 
     f.go(1);

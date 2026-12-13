@@ -41,7 +41,7 @@ download, so the tools stay current without you thinking about them.
 | **Hides what won't work** | Private, deleted, members-only, sign-in only, live and upcoming videos are left out of lists, and DropVid tells you how many it hid. |
 | **Queue** | Up to 5 downloads run at once; the rest wait their turn. Cancel any of them; partial files are cleaned up. |
 | **Separate folders** | One folder for videos and another for audio. |
-| **Always up to date** | yt-dlp and FFmpeg are checked before every download. DropVid itself updates from its GitHub releases, and you choose when to restart. |
+| **Always up to date** | yt-dlp, FFmpeg and Deno are checked before every download. DropVid itself updates from its GitHub releases, and you choose when to restart. |
 | **Desktop-native** | Light and dark themes, keyboard friendly, screen-reader announcements, no browser extension needed. |
 
 ## Install
@@ -51,7 +51,7 @@ download, so the tools stay current without you thinking about them.
    - **Windows:** `DropVid_…_x64-setup.exe` (or the `.msi`)
    - **macOS:** `DropVid_…_universal.dmg` (Apple silicon and Intel)
    - **Linux:** `DropVid_…_amd64.AppImage` (updates itself), or the `.deb` / `.rpm`
-3. Open DropVid. The first launch downloads yt-dlp and FFmpeg, which takes a
+3. Open DropVid. The first launch downloads yt-dlp, FFmpeg and Deno, which takes a
    few seconds.
 
 > macOS builds aren't notarized yet. The first time, right-click the app and
@@ -94,7 +94,7 @@ right away", theme, app updates, and the engine versions with **Check now**.
 
 No accounts, no telemetry, no analytics. DropVid only connects to:
 
-- **GitHub**, to update yt-dlp, FFmpeg and DropVid itself;
+- **GitHub**, to update yt-dlp, FFmpeg, Deno and DropVid itself;
 - **the video site**, to list and download what you asked for.
 
 Fonts and icons are bundled with the app. Settings and logs stay on your
@@ -145,9 +145,10 @@ DropVid with. DropVid is not affiliated with YouTube or Google.
 
 ## Credits
 
-- yt-dlp and FFmpeg do the heavy lifting; DropVid downloads them from their
-  official GitHub releases ([yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp),
-  [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds)).
+- yt-dlp, FFmpeg and Deno do the heavy lifting; DropVid downloads them from
+  their official GitHub releases ([yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp),
+  [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds),
+  [denoland/deno](https://github.com/denoland/deno)).
 - The drop zone's "magnetic" pull is inspired by the
   [Magnetic Drop Zone](https://www.dqnamo.com/lab/magnetic-drop-zone) study by
   dqnamo. DropVid's version is a separate Svelte implementation for links.

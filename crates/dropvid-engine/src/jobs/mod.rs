@@ -17,6 +17,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 pub use errors::friendly as friendly_error;
+pub(crate) use options::push_js_runtime;
 pub use options::{AudioFormat, Container, DownloadOptions, Quality};
 pub use output::{reserve_unique, sanitize_file_name};
 pub use progress::VideoInfo;
@@ -307,9 +308,11 @@ impl Job {
         spec: &JobSpec,
         job_dir: &Path,
     ) -> Result<PathBuf, Outcome> {
-        let (Some(ytdlp), Some(ffmpeg_dir)) =
-            (lease.executable(ToolId::YtDlp), lease.dir(ToolId::Ffmpeg))
-        else {
+        let (Some(ytdlp), Some(ffmpeg_dir), Some(deno)) = (
+            lease.executable(ToolId::YtDlp),
+            lease.dir(ToolId::Ffmpeg),
+            lease.executable(ToolId::Deno),
+        ) else {
             return Err(Outcome::Failed(Failure {
                 kind: FailureKind::EngineUnavailable,
                 message: "The download engine is incomplete".into(),
@@ -318,6 +321,7 @@ impl Job {
         };
         let args = options::ytdlp_args(&options::ArgsInput {
             ffmpeg_dir,
+            deno: &deno,
             job_dir,
             cache_dir: &spec.cache_dir,
             options: &spec.options,
