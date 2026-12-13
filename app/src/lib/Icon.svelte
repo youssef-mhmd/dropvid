@@ -33,6 +33,16 @@
   import playlist from "./icons/library.svg?raw";
   import channel from "./icons/user-round.svg?raw";
   import selectAll from "./icons/list-checks.svg?raw";
+  import eye from "./icons/eye.svg?raw";
+  import eyeOff from "./icons/eye-off.svg?raw";
+  import music from "./icons/music.svg?raw";
+  import pointer from "./icons/mouse-pointer-click.svg?raw";
+  import update from "./icons/circle-arrow-up.svg?raw";
+  import palette from "./icons/palette.svg?raw";
+  import wrench from "./icons/wrench.svg?raw";
+  import zap from "./icons/zap.svg?raw";
+  import layers from "./icons/layers.svg?raw";
+  import info from "./icons/info.svg?raw";
 
   const svgs: Record<Icon, string> = {
     download,
@@ -64,6 +74,16 @@
     playlist,
     channel,
     "select-all": selectAll,
+    eye,
+    "eye-off": eyeOff,
+    music,
+    pointer,
+    update,
+    palette,
+    wrench,
+    zap,
+    layers,
+    info,
   };
 
   let { name, size = 20 }: { name: Icon; size?: number } = $props();

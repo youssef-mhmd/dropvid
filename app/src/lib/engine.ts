@@ -248,8 +248,6 @@ export type Entry = {
   thumbnail: string | null;
   channel: string | null;
   view_count: number | null;
-  /** Live now or scheduled: can't be downloaded yet. */
-  live: boolean;
 };
 
 /** Mirrors `dropvid_engine::collections::Page`. */
@@ -259,6 +257,8 @@ export type CollectionPage = {
   /** 1-based position of the first entry. */
   start: number;
   has_more: boolean;
+  /** Entries on this page left out: private, deleted, members-only, live… */
+  hidden: number;
 };
 
 /**
@@ -301,6 +301,8 @@ export type Settings = {
   audio_format: AudioFormat;
   auto_start: boolean;
   theme: Theme;
+  /** Install new DropVid releases by itself (EN-11). */
+  auto_update: boolean;
 };
 
 /** Settings plus the folders downloads actually go to. */
@@ -325,6 +327,44 @@ export function pickDownloadDir(
   kind: FolderKind = "video",
 ): Promise<string | null> {
   return invoke<string | null>("pick_download_dir", { kind });
+}
+
+// ---- DropVid's own updates (src-tauri/src/app_update.rs, EN-11) ----
+
+/** Mirrors `app_update::Status`. */
+export type AppUpdateStatus = { current: string } & (
+  | { state: "idle" | "checking" | "up_to_date" }
+  | {
+      state: "downloading";
+      version: string;
+      downloaded: number;
+      total: number | null;
+    }
+  | { state: "ready"; version: string; notes: string | null }
+  | { state: "installing"; version: string }
+  | { state: "failed"; message: string }
+);
+
+export function appUpdateStatus(): Promise<AppUpdateStatus> {
+  return invoke<AppUpdateStatus>("app_update_status");
+}
+
+/** Checks GitHub now and downloads a newer release if there is one. */
+export function appUpdateCheck(): Promise<AppUpdateStatus> {
+  return invoke<AppUpdateStatus>("app_update_check");
+}
+
+/** Installs the downloaded update and restarts DropVid. */
+export function appUpdateInstall(): Promise<void> {
+  return invoke("app_update_install");
+}
+
+export function onAppUpdate(
+  handler: (s: AppUpdateStatus) => void,
+): Promise<UnlistenFn> {
+  return listen<AppUpdateStatus>("app-update://status", (e) =>
+    handler(e.payload),
+  );
 }
 
 export function openLogs(): Promise<void> {

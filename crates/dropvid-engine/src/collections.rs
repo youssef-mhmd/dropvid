@@ -49,8 +49,6 @@ pub struct Entry {
     pub thumbnail: Option<String>,
     pub channel: Option<String>,
     pub view_count: Option<u64>,
-    /// Live now or scheduled: can't be downloaded yet.
-    pub live: bool,
 }
 
 /// One page of a listing.
@@ -62,6 +60,9 @@ pub struct Page {
     pub start: usize,
     /// Whether asking for the next page may return more.
     pub has_more: bool,
+    /// Entries on this page left out because they can't be downloaded: private,
+    /// deleted, members-only or sign-in only, live now or upcoming.
+    pub hidden: usize,
 }
 
 /// A page plus the update check that ran before it (for the footer).
@@ -229,6 +230,7 @@ struct RawEntry {
     uploader: Option<String>,
     view_count: Option<u64>,
     live_status: Option<String>,
+    availability: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -250,13 +252,18 @@ fn parse(
 ) -> Result<Page, String> {
     let raw: RawList = serde_json::from_slice(json).map_err(|e| e.to_string())?;
     let has_more = raw.entries.len() > count;
-    let entries = raw
-        .entries
-        .into_iter()
-        .take(count)
-        .filter_map(|v| serde_json::from_value::<RawEntry>(v).ok())
-        .filter_map(|e| entry(registry, e))
-        .collect();
+    let mut entries = Vec::new();
+    let mut hidden = 0;
+    for value in raw.entries.into_iter().take(count) {
+        let Ok(e) = serde_json::from_value::<RawEntry>(value) else {
+            continue;
+        };
+        match entry(registry, e) {
+            Kept::Entry(e) => entries.push(e),
+            Kept::Unavailable => hidden += 1,
+            Kept::NotAVideo => {}
+        }
+    }
     let channel = raw.channel.or(raw.uploader);
     let info = CollectionInfo {
         kind,
@@ -277,16 +284,40 @@ fn parse(
         entries,
         start,
         has_more,
+        hidden,
     })
 }
 
-fn entry(registry: &Registry, e: RawEntry) -> Option<Entry> {
-    let link = e.url.as_deref().or(e.webpage_url.as_deref())?;
-    let Validation::Supported(url) = registry.validate(link) else {
-        return None;
+enum Kept {
+    Entry(Entry),
+    /// A video DropVid can't download (DL-9: hidden, but counted).
+    Unavailable,
+    /// Not a single video (a playlist inside a channel…): left out silently.
+    NotAVideo,
+}
+
+fn entry(registry: &Registry, e: RawEntry) -> Kept {
+    let Some(link) = e.url.as_deref().or(e.webpage_url.as_deref()) else {
+        return Kept::NotAVideo;
     };
+    let Validation::Supported(url) = registry.validate(link) else {
+        return Kept::NotAVideo;
+    };
+    let live = matches!(e.live_status.as_deref(), Some("is_live" | "is_upcoming"));
+    let restricted = matches!(
+        e.availability.as_deref(),
+        Some("private" | "premium_only" | "subscriber_only" | "needs_auth")
+    );
+    let gone = e.title.as_deref().is_some_and(|t| {
+        registry
+            .provider(url.provider())
+            .is_some_and(|p| p.is_unavailable_title(t))
+    });
+    if live || restricted || gone {
+        return Kept::Unavailable;
+    }
     let thumbnail = preview(&e.thumbnails).or_else(|| e.thumbnail.filter(|t| is_https(t)));
-    Some(Entry {
+    Kept::Entry(Entry {
         id: e.id,
         url: url.url().to_string(),
         title: e.title,
@@ -294,7 +325,6 @@ fn entry(registry: &Registry, e: RawEntry) -> Option<Entry> {
         thumbnail,
         channel: e.channel.or(e.uploader),
         view_count: e.view_count,
-        live: matches!(e.live_status.as_deref(), Some("is_live" | "is_upcoming")),
     })
 }
 
@@ -358,6 +388,11 @@ mod tests {
              "thumbnails": [{"url": "https://i.ytimg.com/vi/CzMkJSoHn1U/frame0.jpg", "width": 405, "height": 720}]},
             {"_type": "url", "id": "upcomingxxx", "url": "https://www.youtube.com/watch?v=upcoming123",
              "title": "Soon", "live_status": "is_upcoming"},
+            {"_type": "url", "url": "https://www.youtube.com/watch?v=private1234", "title": "[Private video]"},
+            {"_type": "url", "url": "https://www.youtube.com/watch?v=members1234", "title": "Members",
+             "availability": "subscriber_only"},
+            {"_type": "url", "url": "https://www.youtube.com/watch?v=publicvideo", "title": "Fine",
+             "availability": "public"},
             {"_type": "url", "url": "https://www.youtube.com/playlist?list=PLx", "title": "A playlist"},
             null
         ]
@@ -380,10 +415,11 @@ mod tests {
             [
                 "https://www.youtube.com/watch?v=LE1G-j-CUIw",
                 "https://www.youtube.com/watch?v=CzMkJSoHn1U",
-                "https://www.youtube.com/watch?v=upcoming123",
+                "https://www.youtube.com/watch?v=publicvideo",
             ],
             "shorts get canonical links; the playlist and null are left out"
         );
+        assert_eq!(p.hidden, 3, "upcoming, private and members-only");
         let first = &p.entries[0];
         assert_eq!(first.duration, Some(898.0));
         assert_eq!(first.view_count, Some(772_000));
@@ -391,8 +427,6 @@ mod tests {
             first.thumbnail.as_deref(),
             Some("https://i.ytimg.com/vi/LE1G-j-CUIw/hq720.jpg?a=1")
         );
-        assert!(!first.live);
-        assert!(p.entries[2].live);
     }
 
     #[test]

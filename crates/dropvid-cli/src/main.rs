@@ -199,6 +199,9 @@ async fn main() -> Result<()> {
                         e.title.as_deref().unwrap_or("(untitled)")
                     );
                 }
+                if page.hidden > 0 {
+                    println!("({} unavailable hidden)", page.hidden);
+                }
                 if page.has_more {
                     println!("… more from --start {}", page.start + count);
                 }

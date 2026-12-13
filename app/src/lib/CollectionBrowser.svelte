@@ -1,8 +1,10 @@
 <!--
   Browse a playlist or channel and pick videos to download (PRD DL-9, DL-10).
-  Pages load as you scroll. Click a video to pick it, Shift-click to pick a
-  range; picked videos show a tangerine ring *and* a check (not colour alone).
-  The bar at the bottom queues them in list order with one quality and format.
+  Pages load as you scroll. Playlists show thumbnails; channels list titles
+  only, so long channels scan fast. Unavailable videos are hidden by the engine
+  and counted. Click to pick, Shift-click for a range; picked videos show a
+  tangerine fill *and* a check (not colour alone). The bar at the bottom queues
+  them in list order with one quality and format.
 -->
 <script lang="ts">
   import { onMount, untrack } from "svelte";
@@ -17,8 +19,8 @@
     downloadLabel,
     emptyListing,
     formatViews,
+    hiddenNote,
     inOrder,
-    pickable,
     selectAll,
     selectRange,
     subtitle,
@@ -32,6 +34,7 @@
     type Choice,
     type CollectionInfo,
     type CollectionLink,
+    type Entry,
     type StartChoice,
   } from "./engine";
 
@@ -76,7 +79,6 @@
   const title = $derived(info?.title ?? (isChannel ? "Channel" : "Playlist"));
   const all = $derived(allState(selected, entries, added));
   const picked = $derived(selected.size);
-  const shorts = $derived(isChannel && tab === "shorts");
   const done = $derived(!listing.hasMore && !loading && !error);
 
   async function load() {
@@ -177,13 +179,27 @@
         : `Added ${n} of ${urls.length} videos — see Downloads for details`;
   }
 
-  function meta(url: string, views: number | null, channel: string | null) {
-    const parts = [formatViews(views)];
-    if (!isChannel && channel) parts.push(channel);
-    if (added.has(url)) parts.unshift("In Downloads");
-    return parts.filter(Boolean).join(" · ");
-  }
+  const hidden = $derived(hiddenNote(listing.hidden));
 </script>
+
+{#snippet meta(e: Entry, withDuration: boolean)}
+  {#if added.has(e.url)}
+    <span class="m ok"><Icon name="check" size={13} />In Downloads</span>
+  {/if}
+  {#if withDuration && e.duration}
+    <span class="m">
+      <Icon name="clock" size={13} />{formatDuration(e.duration)}
+    </span>
+  {/if}
+  {#if formatViews(e.view_count)}
+    <span class="m">
+      <Icon name="eye" size={13} />{formatViews(e.view_count)}
+    </span>
+  {/if}
+  {#if !isChannel && e.channel}
+    <span class="m"><Icon name="channel" size={13} />{e.channel}</span>
+  {/if}
+{/snippet}
 
 <div class="browse">
   <header class="head">
@@ -197,13 +213,17 @@
       </div>
       <div class="heading">
         <p class="eyebrow">
+          <Icon name={isChannel ? "channel" : "playlist"} size={14} />
           {isChannel ? "Channel" : "Playlist"} · {link.provider_name}
         </p>
         <h1 class:placeholder={!info}>{title}</h1>
         <p class="sub">
-          {info
-            ? subtitle(info, entries.length)
-            : "Loading the list of videos…"}
+          {#if info}
+            <Icon name="film" size={14} />
+            {subtitle(info, entries.length)}
+          {:else}
+            <Icon name="spinner" size={14} /> Loading the list of videos…
+          {/if}
         </p>
       </div>
       <button class="icon-btn" onclick={onclose} aria-label="Close {title}">
@@ -243,27 +263,71 @@
         </span>
         Select all{listing.hasMore && entries.length > 0 ? " loaded" : ""}
       </button>
-      <span class="hint">Shift-click to pick a range</span>
+      <span class="hint">
+        <Icon name="pointer" size={14} /> Shift-click to pick a range
+      </span>
+      {#if hidden}
+        <span
+          class="hint"
+          title="Private, deleted, members-only and live videos can't be downloaded"
+        >
+          <Icon name="eye-off" size={14} />
+          {hidden}
+        </span>
+      {/if}
       <label class="folder-opt">
         <input type="checkbox" bind:checked={intoFolder} />
+        <Icon name="folder" size={15} />
         <span>Save in a folder named after the {link.kind}</span>
       </label>
     </div>
   </header>
 
   <div class="scroll" bind:this={scroller}>
-    {#if entries.length > 0}
-      <ul class="grid" class:shorts aria-label="Videos in {title}">
+    {#if isChannel && (entries.length > 0 || loading)}
+      <!-- Channels: titles only. -->
+      <ul class="rows" aria-label="Videos in {title}" aria-busy={loading}>
+        {#each entries as e (e.url)}
+          {@const on = selected.has(e.url)}
+          <li>
+            <button
+              class="row"
+              class:on
+              role="checkbox"
+              aria-checked={on}
+              title={e.title ?? e.url}
+              onclick={(ev) => pick(ev, e.url)}
+            >
+              <span class="box" aria-hidden="true">
+                {#if on}<Icon name="checkmark" size={14} />{/if}
+              </span>
+              <span class="name">{e.title ?? "Untitled video"}</span>
+              <span class="meta">{@render meta(e, true)}</span>
+            </button>
+          </li>
+        {/each}
+        {#if loading}
+          {#each { length: entries.length === 0 ? 12 : 4 } as _, i (i)}
+            <li class="row-skeleton" aria-hidden="true">
+              <span class="line"></span>
+            </li>
+          {/each}
+        {/if}
+      </ul>
+    {:else if entries.length > 0 || loading}
+      <ul
+        class="grid"
+        aria-label={entries.length > 0 ? `Videos in ${title}` : "Loading"}
+        aria-busy={loading}
+      >
         {#each entries as e (e.url)}
           {@const on = selected.has(e.url)}
           <li>
             <button
               class="card"
               class:on
-              class:added={added.has(e.url)}
               role="checkbox"
               aria-checked={on}
-              disabled={!pickable(e)}
               title={e.title ?? e.url}
               onclick={(ev) => pick(ev, e.url)}
             >
@@ -281,21 +345,17 @@
                 <span class="box" aria-hidden="true">
                   {#if on}<Icon name="checkmark" size={14} />{/if}
                 </span>
-                {#if e.live}
-                  <span class="badge">Live or upcoming</span>
-                {:else if e.duration}
+                {#if e.duration}
                   <span class="badge">{formatDuration(e.duration)}</span>
                 {/if}
               </span>
               <span class="name">{e.title ?? "Untitled video"}</span>
-              {#if meta(e.url, e.view_count, e.channel)}
-                <span class="meta">{meta(e.url, e.view_count, e.channel)}</span>
-              {/if}
+              <span class="meta">{@render meta(e, false)}</span>
             </button>
           </li>
         {/each}
         {#if loading}
-          {#each { length: 6 } as _, i (i)}
+          {#each { length: entries.length === 0 ? 12 : 6 } as _, i (i)}
             <li class="skeleton" aria-hidden="true">
               <span class="thumb"></span>
               <span class="line"></span>
@@ -303,16 +363,6 @@
             </li>
           {/each}
         {/if}
-      </ul>
-    {:else if loading}
-      <ul class="grid" class:shorts aria-busy="true" aria-label="Loading">
-        {#each { length: 12 } as _, i (i)}
-          <li class="skeleton" aria-hidden="true">
-            <span class="thumb"></span>
-            <span class="line"></span>
-            <span class="line short"></span>
-          </li>
-        {/each}
       </ul>
     {:else if done}
       <p class="empty">
@@ -333,8 +383,11 @@
     {/if}
     {#if done && entries.length > 0}
       <p class="end">
+        <Icon name="check" size={15} />
         That's all {entries.length}
-        {entries.length === 1 ? "video" : "videos"}.
+        {entries.length === 1 ? "video" : "videos"}{hidden
+          ? ` (${hidden})`
+          : ""}.
       </p>
     {/if}
     <div class="sentinel" bind:this={sentinel}></div>
@@ -414,6 +467,14 @@
   .heading {
     flex: 1;
     min-width: 0;
+  }
+  .eyebrow,
+  .sub,
+  .hint,
+  .end {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
   .eyebrow {
     margin: 0 0 2px;
@@ -504,6 +565,12 @@
   .hint {
     user-select: none;
   }
+  .hint :global(.icon) {
+    color: var(--accent-text);
+  }
+  .folder-opt :global(.icon) {
+    color: var(--accent-text);
+  }
   .folder-opt {
     display: inline-flex;
     align-items: center;
@@ -532,9 +599,6 @@
     padding: 4px 0 0;
     list-style: none;
   }
-  .grid.shorts {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  }
 
   .card {
     display: flex;
@@ -549,10 +613,10 @@
     cursor: default;
   }
   /* The ring is on the thumbnail; the whole card would read as a wobble. */
-  .card:active:not(:disabled) {
+  .card:active {
     transform: none;
   }
-  .card:active:not(:disabled) .thumb {
+  .card:active .thumb {
     transform: scale(0.98);
   }
   .card:focus-visible {
@@ -561,9 +625,6 @@
   .card:focus-visible .thumb {
     outline: 2px solid var(--focus);
     outline-offset: 3px;
-  }
-  .card:disabled {
-    opacity: 0.55;
   }
 
   .thumb {
@@ -580,9 +641,6 @@
     transition:
       box-shadow 160ms var(--ease-out),
       transform 100ms ease-out;
-  }
-  .shorts .thumb {
-    aspect-ratio: 9 / 16;
   }
   .thumb img {
     width: 100%;
@@ -621,9 +679,6 @@
     border-color: var(--accent);
     background: var(--accent);
   }
-  .card:disabled .box {
-    display: none;
-  }
   .badge {
     position: absolute;
     right: 6px;
@@ -648,14 +703,115 @@
     line-height: 1.35;
   }
   .meta {
-    overflow: hidden;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    min-width: 0;
     color: var(--text-2);
     font-size: 0.75rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
-  .card.added .meta {
+  .meta:empty {
+    display: none;
+  }
+  .m {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .m.ok {
     color: var(--success);
+    font-weight: 500;
+  }
+
+  /* Channels: one row per video, titles only. */
+  .rows {
+    margin: 4px 0 0;
+    padding: 0;
+    overflow: hidden;
+    list-style: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+  }
+  .rows > li + li {
+    border-top: 1px solid var(--border);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 16px;
+    border: none;
+    background: none;
+    color: var(--text-1);
+    text-align: left;
+    cursor: default;
+    transition: background-color 120ms;
+  }
+  .row:hover {
+    background: var(--fill-hover);
+  }
+  .row:active {
+    transform: none;
+    background: var(--fill-press);
+  }
+  .row:focus-visible {
+    outline-offset: -2px;
+  }
+  .row.on {
+    background: var(--accent-soft);
+  }
+  .row .box {
+    position: static;
+    opacity: 1;
+    border-color: var(--border-strong);
+    background: var(--surface);
+  }
+  .row.on .box {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+  .row .name {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    font-weight: 500;
+  }
+  .row .meta {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+  @container browse (max-width: 560px) {
+    .row {
+      grid-template-columns: 22px minmax(0, 1fr);
+    }
+    .row .meta {
+      grid-column: 2;
+      justify-content: flex-start;
+    }
+  }
+  .row-skeleton {
+    padding: 16px 16px 16px 52px;
+  }
+  .row-skeleton .line {
+    display: block;
+    width: 60%;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+  .row-skeleton:nth-child(3n) .line {
+    width: 44%;
+  }
+  .row-skeleton:nth-child(3n + 1) .line {
+    width: 72%;
   }
 
   .skeleton {
@@ -687,6 +843,12 @@
     color: var(--text-2);
     font-size: 0.875rem;
     text-align: center;
+  }
+  .end {
+    justify-content: center;
+  }
+  .end :global(.icon) {
+    color: var(--success);
   }
   .empty {
     padding: 48px 16px;
@@ -801,7 +963,8 @@
       transition: none;
     }
     .skeleton .thumb,
-    .skeleton .line {
+    .skeleton .line,
+    .row-skeleton .line {
       animation: none;
     }
   }

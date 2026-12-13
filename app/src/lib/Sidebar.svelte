@@ -16,9 +16,11 @@
     foot,
     version,
     browse = null,
+    update = null,
     onfilter,
     onsettings,
     onbrowse,
+    oninstall,
   }: {
     /** The filter on show, "settings", or "browse". */
     page: Filter | "settings" | "browse";
@@ -30,6 +32,9 @@
     onfilter: (f: Filter) => void;
     onsettings: () => void;
     onbrowse?: () => void;
+    /** A DropVid update waiting for a restart (EN-11). */
+    update?: { version: string; active: number } | null;
+    oninstall?: () => void;
   } = $props();
 
   const VIEWS: { value: Filter; label: string; icon: IconName }[] = [
@@ -79,6 +84,22 @@
   {/if}
 
   <div class="bottom">
+    {#if update}
+      <div class="update" role="status">
+        <p class="update-title">
+          <Icon name="update" size={16} /> DropVid {update.version} is ready
+        </p>
+        {#if update.active > 0}
+          <p class="update-note">
+            Restarting stops {update.active}
+            {update.active === 1 ? "download" : "downloads"}.
+          </p>
+        {/if}
+        <button class="update-btn" onclick={() => oninstall?.()}>
+          Restart to update
+        </button>
+      </div>
+    {/if}
     <button
       class="nav"
       class:on={page === "settings"}
@@ -116,6 +137,45 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .update {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border: 1px solid var(--accent-line);
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    font-size: 0.8125rem;
+  }
+  .update p {
+    margin: 0;
+  }
+  .update-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
+  .update-title :global(.icon) {
+    color: var(--accent-text);
+  }
+  .update-note {
+    color: var(--text-2);
+    font-size: 0.75rem;
+  }
+  .update-btn {
+    height: 30px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: default;
+  }
+  .update-btn:hover {
+    background: var(--accent-hover);
   }
   .section {
     margin: 18px 0 6px;

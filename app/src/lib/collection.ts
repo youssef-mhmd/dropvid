@@ -22,6 +22,8 @@ export type Listing = {
   /** 1-based position of the next page. */
   next: number;
   hasMore: boolean;
+  /** Unavailable videos left out so far (private, deleted, live…). */
+  hidden: number;
 };
 
 export const emptyListing: Listing = {
@@ -29,6 +31,7 @@ export const emptyListing: Listing = {
   entries: [],
   next: 1,
   hasMore: true,
+  hidden: 0,
 };
 
 /** Adds a page; skips videos already listed (lists can shift while paging). */
@@ -40,12 +43,8 @@ export function addPage(l: Listing, page: CollectionPage): Listing {
     entries: [...l.entries, ...fresh],
     next: page.start + PAGE_SIZE,
     hasMore: page.has_more,
+    hidden: l.hidden + page.hidden,
   };
-}
-
-/** Can this entry be picked? Live and upcoming streams can't be downloaded. */
-export function pickable(e: Entry): boolean {
-  return !e.live;
 }
 
 export function toggle(sel: ReadonlySet<string>, url: string): Set<string> {
@@ -56,7 +55,7 @@ export function toggle(sel: ReadonlySet<string>, url: string): Set<string> {
 }
 
 /**
- * Shift-click: sets every pickable entry between `from` and `to` (inclusive,
+ * Shift-click: sets every entry between `from` and `to` (inclusive,
  * either order) to `on`.
  */
 export function selectRange(
@@ -71,7 +70,6 @@ export function selectRange(
   const next = new Set(sel);
   if (a < 0 || b < 0) return next;
   for (const e of entries.slice(Math.min(a, b), Math.max(a, b) + 1)) {
-    if (!pickable(e)) continue;
     if (on) next.add(e.url);
     else next.delete(e.url);
   }
@@ -87,7 +85,7 @@ export function allState(
   entries: Entry[],
   added: ReadonlySet<string>,
 ): "none" | "some" | "all" {
-  const candidates = entries.filter((e) => pickable(e) && !added.has(e.url));
+  const candidates = entries.filter((e) => !added.has(e.url));
   const picked = candidates.filter((e) => sel.has(e.url)).length;
   if (sel.size === 0) return "none";
   return picked === candidates.length && picked > 0 ? "all" : "some";
@@ -97,9 +95,7 @@ export function selectAll(
   entries: Entry[],
   added: ReadonlySet<string>,
 ): Set<string> {
-  return new Set(
-    entries.filter((e) => pickable(e) && !added.has(e.url)).map((e) => e.url),
-  );
+  return new Set(entries.filter((e) => !added.has(e.url)).map((e) => e.url));
 }
 
 /** Selected urls in list order, so downloads queue in the order shown. */
@@ -128,6 +124,12 @@ export function subtitle(info: CollectionInfo, loaded: number): string {
     parts.push(`${loaded} loaded`);
   }
   return parts.join(" · ");
+}
+
+/** "3 unavailable videos hidden". */
+export function hiddenNote(n: number): string | null {
+  if (n <= 0) return null;
+  return `${n} unavailable ${n === 1 ? "video" : "videos"} hidden`;
 }
 
 /** "Download 3 videos"; just "Download" when nothing is picked. */

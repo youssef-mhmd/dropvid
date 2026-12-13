@@ -12,6 +12,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 | v0.3 ✅ | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
 | v0.4 ✅ pre-release | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
 | v0.5 ✅ pre-release | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
+| v0.7 ✅ pre-release | Redesign, playlists & channels, self-update | New desktop UI, browse and pick from playlists/channels, DropVid updates itself from signed GitHub releases |
 | v1.0 | Hardening & release | Signed installers, perf targets met, docs |
 
 ---
@@ -124,12 +125,16 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Also added after v0.5: playlists and channels (DL-9, DL-10). Dropping one opens a browser (`CollectionBrowser.svelte`, engine `collections.rs`, `dropvid-cli list`) that loads 30 videos at a time; picked videos join the queue in order, optionally in a folder named after the playlist or channel. Channel tabs: Videos, Shorts, Past streams. Listing checked against real YouTube on Windows (channel tabs, Shorts, a 182-video playlist to its end); the app flow was checked with mocked data. The UI font is now Geist (bundled).
 
+> Then: channels list titles only (no thumbnails); unavailable videos (private, deleted, members-only, sign-in only, live, upcoming) are hidden and counted; small icons across the UI; DropVid updates itself from its GitHub releases (EN-11: Tauri updater, signed `latest.json` from `.github/workflows/release.yml`, "Restart to update" in the sidebar and Settings). Self-update needs the `TAURI_SIGNING_PRIVATE_KEY` repo secret and a release marked latest before it can be tried end to end (`docs/RELEASING.md`).
+
+> All of the above shipped as **v0.7** (version `0.7.0`, tag `v0.7`): the first release built and signed by `release.yml`. Older GitHub releases (v0.0–v0.3) were removed when v0.7 was published; their tags remain. There is no separate v0.6.
+
 ## v1.0 — Hardening & release
 
 - [ ] Measure and meet NF-2 (cold start < 1 s, idle < 80 MB, drag feedback < 50 ms).
 - [ ] Audit: no `unwrap`/`expect` on input/network paths; `cargo deny`/`cargo audit` clean (NF-3, NF-4).
 - [ ] Installer < 15 MB (NF-6); code signing for Windows and macOS notarization.
-- [ ] Release workflow building installers for all targets on tag.
+- [x] Release workflow building installers for all targets on tag (`release.yml`, since v0.7).
 - [ ] README, user-facing legal notice (R6), CHANGELOG.
 
 **Done when:** v1.0.0 tagged, signed installers published, manual QA checklist passed on all three OSes.

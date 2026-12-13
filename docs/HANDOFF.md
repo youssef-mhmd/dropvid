@@ -5,10 +5,12 @@ For the next agent picking up this repo. Read `CLAUDE.md` (rules), `docs/PRD.md`
 
 ## Branch and versions
 
-- All work is on branch **`claude/pensive-planck-f2gxha`** (the repo's default; there is no `main`).
-- Milestones are versions: v0.0 … v0.5, then v1.0 (rule in `CLAUDE.md`). GitHub has a milestone per
+- All work is on branch **`main`** (the repo's default).
+- Milestones are versions: v0.0 … v0.5, v0.7, then v1.0 (rule in `CLAUDE.md`). GitHub has a milestone per
   version; v0.0–v0.2 are closed, v0.3–v1.0 open.
-- Tags and releases v0.0–v0.3 exist on GitHub; v0.3 is still marked pre-release until the maintainer flips it. Code version is `0.5.0` (v0.4 and v0.5 shipped together).
+- Code version is `0.7.0`. GitHub has one release, **v0.7** (pre-release, installers built by `release.yml`); the
+  older releases were deleted, their tags v0.0–v0.3 kept. Installed apps update only from a release marked latest,
+  so self-update starts working once the maintainer flips v0.7 (or a later release) to latest.
 
 ## What's done
 
@@ -45,6 +47,16 @@ Left:
 - Run the app on Linux and macOS (drop a link, queue, settings); then flip the release out of
   pre-release.
 - Next: v1.0 — hardening & release (`docs/MILESTONES.md` § v1.0).
+
+## After v0.5 (on the branch, not released yet)
+
+- UI: header Save-as pickers, rounded dropdowns, fixed 5 downloads at once, separate audio folder,
+  more quality presets, Geist font, small icons throughout.
+- Playlists and channels (DL-9, DL-10): engine `collections.rs`, app `browse.rs`,
+  `CollectionBrowser.svelte`; `dropvid-cli list <url>` to try listing against real YouTube.
+- DropVid updates itself (EN-11): `app/src-tauri/src/app_update.rs`, `.github/workflows/release.yml`,
+  `docs/RELEASING.md`. Before it can work end to end the maintainer must add the
+  `TAURI_SIGNING_PRIVATE_KEY` secret, tag a release and mark it latest.
 
 ## Gotchas learned so far
 

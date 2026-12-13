@@ -30,12 +30,16 @@
   } from "$lib/downloads";
   import {
     appInfo,
+    appUpdateCheck,
+    appUpdateInstall,
+    appUpdateStatus,
     cancelDownload,
     choiceOf,
     engineStatus,
     engineUpdate,
     getSettings,
     onDownloadEvent,
+    onAppUpdate,
     onEngineEvent,
     openFile,
     openLogs,
@@ -44,6 +48,7 @@
     startDownload,
     updateSettings,
     type AppInfo,
+    type AppUpdateStatus,
     type Choice,
     type CollectionLink,
     type StartChoice,
@@ -74,6 +79,8 @@
   let filter = $state<Filter>("all");
   let checking = $state(false);
   let checkMessage = $state("");
+  /** DropVid's own update (EN-11). */
+  let appUpdate = $state<AppUpdateStatus | null>(null);
   let items = $state<Item[]>([]);
   let backlog: DownloadEvent[] = [];
   /** Pending items (auto-start off) get negative ids. */
@@ -144,6 +151,8 @@
     }
     unlisten.push(await onEngineEvent((e) => (engine = reduce(engine, e))));
     unlisten.push(await onDownloadEvent(onDownload));
+    unlisten.push(await onAppUpdate((s) => (appUpdate = s)));
+    appUpdate = await appUpdateStatus();
     settings = await getSettings();
     const status = await engineStatus();
     engine = { ...engine, status };
@@ -202,6 +211,24 @@
       checkMessage = String(err);
     } finally {
       checking = false;
+    }
+  }
+
+  /** "Check for updates" in Settings. */
+  async function checkApp() {
+    try {
+      appUpdate = await appUpdateCheck();
+    } catch (err) {
+      errorText = String(err);
+    }
+  }
+
+  /** Installs the downloaded update; DropVid restarts. */
+  async function installApp() {
+    try {
+      await appUpdateInstall();
+    } catch (err) {
+      errorText = String(err);
     }
   }
 
@@ -302,6 +329,10 @@
         }}
         onsettings={() => (view = "settings")}
         onbrowse={() => (view = "browse")}
+        update={appUpdate?.state === "ready"
+          ? { version: appUpdate.version, active: tally.active }
+          : null}
+        oninstall={installApp}
       />
     {/if}
 
@@ -324,6 +355,9 @@
           onpickdir={pickDir}
           oncheck={checkNow}
           onopenlogs={() => report(openLogs())}
+          {appUpdate}
+          onappcheck={checkApp}
+          onappinstall={installApp}
           onclose={() => (view = "downloads")}
         />
       {:else if mode === "ready" && view === "downloads"}

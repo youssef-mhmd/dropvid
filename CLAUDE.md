@@ -8,6 +8,7 @@ Guidance for Claude Code when working in this repository.
 
 - Product spec: [`docs/PRD.md`](docs/PRD.md) — requirement IDs (`UI-*`, `DL-*`, `EN-*`, `NF-*`) are referenced in code comments, commits and PRs.
 - Roadmap: [`docs/MILESTONES.md`](docs/MILESTONES.md) — work through milestones in order; tick boxes as items land.
+- Releases: see `docs/RELEASING.md`. The updater private key is never committed; only its public key lives in `tauri.conf.json`.
 - Milestones are versions: `v0.0`…`v0.5`, then `v1.0`. Call them by version (not "M3") in docs, comments, commits and PRs. Each has a GitHub milestone of that name; when one lands, set the version to `0.N.0` in `Cargo.toml`, `app/package.json` and `app/src-tauri/tauri.conf.json`, then tag `v0.N` and publish a GitHub release (pre-release until verified on all OSes). Cloud sessions can push the branch and edit GitHub milestones but can't push tags or create releases: the maintainer does that step.
 
 ## Layout
@@ -40,8 +41,10 @@ app/                     Tauri v2 app
     lib/collection.ts    playlist/channel browser state (pure, tested); lib/CollectionBrowser.svelte its view
     lib/*.svelte         TitleBar, Sidebar, DownloadCard (list row), FirstRun, SettingsPanel, ChoicePicker,
                          Select (rounded dropdown, list portalled to <body>), Segmented (sliding-thumb radio group)
-  src-tauri/             Rust shell: downloads.rs, browse.rs, updates.rs, settings.rs (commands + events), lib.rs (setup)
-docs/                    PRD, milestones, spikes/, HANDOFF.md (current state for the next agent)
+  src-tauri/             Rust shell: downloads.rs, browse.rs, updates.rs (engine), app_update.rs (DropVid itself, EN-11),
+                         settings.rs (commands + events), lib.rs (setup)
+docs/                    PRD, milestones, RELEASING.md (tags, signed updates), spikes/, HANDOFF.md (current state)
+.github/workflows/        ci.yml (checks), release.yml (installers + latest.json on a v* tag)
 brand/                   logo masters (build_logo.py → logo/), app-icon/, web/, README.md (colours, usage)
 ```
 

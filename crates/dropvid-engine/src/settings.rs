@@ -31,6 +31,8 @@ pub struct Settings {
     /// Start a dropped link right away; off = choose quality first (DL-2).
     pub auto_start: bool,
     pub theme: Theme,
+    /// Install new DropVid releases by itself (EN-11).
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -43,6 +45,7 @@ impl Default for Settings {
             audio_format: AudioFormat::default(),
             auto_start: true,
             theme: Theme::default(),
+            auto_update: true,
         }
     }
 }
@@ -141,6 +144,7 @@ mod tests {
             audio_format: AudioFormat::Mp3,
             auto_start: false,
             theme: Theme::Dark,
+            auto_update: false,
         };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);
@@ -168,6 +172,7 @@ mod tests {
         assert_eq!(s.audio_dir, None);
         assert!(s.auto_start);
         assert_eq!(s.theme, Theme::System);
+        assert!(s.auto_update);
     }
 
     #[test]
@@ -178,7 +183,7 @@ mod tests {
             serde_json::json!({
                 "download_dir": null, "audio_dir": null, "quality": "best",
                 "container": "mp4", "audio_format": "m4a", "auto_start": true,
-                "theme": "system",
+                "theme": "system", "auto_update": true,
             })
         );
     }

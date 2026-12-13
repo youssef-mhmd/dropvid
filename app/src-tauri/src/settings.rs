@@ -150,7 +150,7 @@ mod tests {
             serde_json::json!({
                 "download_dir": "videos", "audio_dir": null, "quality": "best",
                 "container": "mp4", "audio_format": "m4a", "auto_start": true,
-                "theme": "system", "effective_download_dir": "videos",
+                "theme": "system", "auto_update": true, "effective_download_dir": "videos",
                 "effective_audio_dir": "videos",
             })
         );

@@ -264,6 +264,20 @@ pub fn show_in_folder(
         .map_err(|e| format!("Couldn't show the file: {e}"))
 }
 
+/// Cancels every running download and waits (up to [`EXIT_GRACE`]) for their
+/// processes to stop and their partial files to go — before an app update.
+pub async fn stop_all(app: &AppHandle) {
+    let downloads = app.state::<Downloads>();
+    if !downloads.any_running() {
+        return;
+    }
+    downloads.cancel_all();
+    let deadline = tokio::time::Instant::now() + EXIT_GRACE;
+    while downloads.any_running() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
 /// On exit, cancel running jobs and give them a moment to kill yt-dlp/FFmpeg and
 /// delete partial files before the process ends (NF-3). Returns true if exit was
 /// deferred; the app exits again once the jobs have stopped.

@@ -1,5 +1,6 @@
 //! Tauri shell: wires the webview UI to `dropvid-engine` through commands and events.
 
+mod app_update;
 mod browse;
 mod downloads;
 mod settings;
@@ -69,6 +70,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let settings = settings::SettingsState::load(settings_path);
     settings::apply(app.handle(), &settings.get());
     app.manage(settings);
+    app.manage(app_update::AppUpdate::default());
+    app_update::start_auto_checks(app.handle());
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "DropVid started");
     Ok(())
 }
@@ -78,6 +81,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
             app_info,
@@ -85,6 +89,9 @@ pub fn run() {
             updates::engine_status,
             updates::engine_update,
             browse::list_collection,
+            app_update::app_update_status,
+            app_update::app_update_check,
+            app_update::app_update_install,
             downloads::start_download,
             downloads::cancel_download,
             downloads::open_file,

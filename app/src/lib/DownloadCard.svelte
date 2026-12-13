@@ -6,7 +6,8 @@
 <script lang="ts">
   import ChoicePicker from "./ChoicePicker.svelte";
   import Icon from "./Icon.svelte";
-  import type { Choice } from "./engine";
+  import type { Icon as IconName } from "./drag/dropzone";
+  import type { Choice, Stage } from "./engine";
   import {
     barPercent,
     formatDuration,
@@ -43,6 +44,32 @@
   const channel = $derived(
     item.info?.channel?.trim() || item.info?.uploader?.trim() || "",
   );
+  const STAGE_ICONS: Record<Stage, IconName> = {
+    queued: "clock",
+    checking_updates: "spinner",
+    fetching_info: "spinner",
+    downloading_video: "download",
+    downloading_audio: "music",
+    downloading: "download",
+    merging: "layers",
+    converting: "music",
+    processing: "wrench",
+  };
+  /** A small icon in front of the status line, per state and stage. */
+  const statusIcon = $derived.by((): IconName | null => {
+    switch (item.state) {
+      case "done":
+        return "check";
+      case "failed":
+        return "alert";
+      case "cancelled":
+        return "block";
+      case "pending":
+        return "pointer";
+      case "active":
+        return STAGE_ICONS[item.stage];
+    }
+  });
   let thumbFailed = $state(false);
   let showDetails = $state(false);
 </script>
@@ -64,14 +91,11 @@
 
   <div class="body">
     <p class="title" title={title(item)}>{title(item)}</p>
-    {#if channel}<p class="channel">{channel}</p>{/if}
+    {#if channel}<p class="channel">
+        <Icon name="channel" size={13} />{channel}
+      </p>{/if}
     <p class="status">
-      {#if item.state === "done"}<Icon name="check" size={14} />{/if}
-      {#if item.state === "failed"}<Icon name="alert" size={14} />{/if}
-      {#if item.state === "active" && item.stage === "queued"}<Icon
-          name="clock"
-          size={14}
-        />{/if}
+      {#if statusIcon}<Icon name={statusIcon} size={14} />{/if}
       <span title={statusLine(item)}>{statusLine(item)}</span>
     </p>
 
@@ -224,6 +248,9 @@
     overflow-wrap: anywhere;
   }
   .channel {
+    display: flex;
+    align-items: center;
+    gap: 5px;
     margin: 2px 0 0;
     font-size: 0.8125rem;
     color: var(--text-2);

@@ -91,6 +91,12 @@ pub trait Provider: Send + Sync + 'static {
     fn ytdlp_args(&self) -> Vec<String> {
         Vec::new()
     }
+    /// True for a playlist entry the site marks as gone or private by its title
+    /// alone, e.g. YouTube's "[Private video]" (DL-9).
+    fn is_unavailable_title(&self, title: &str) -> bool {
+        let _ = title;
+        false
+    }
     /// The page that lists a channel's `tab`, from the canonical channel URL.
     fn channel_tab_url(&self, channel: &Url, tab: ChannelTab) -> Url {
         let _ = tab;

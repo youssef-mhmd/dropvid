@@ -1,14 +1,17 @@
 <!--
   Settings (PRD §6.5): video and audio folders, default quality/format,
-  auto-start, theme; engine versions with "Check now" (EN-8) and "Open logs"
-  (NF-7). Every change is saved at once. Concurrency is fixed at 5 (DL-6).
+  auto-start, theme; DropVid's own updates (EN-11); engine versions with
+  "Check now" (EN-8) and "Open logs" (NF-7). Every change is saved at once.
+  Concurrency is fixed at 5 (DL-6). Each row leads with a small icon tile.
 -->
 <script lang="ts">
   import ChoicePicker from "./ChoicePicker.svelte";
   import Icon from "./Icon.svelte";
   import Segmented from "./Segmented.svelte";
+  import { readyVersion, updateBusy, updateLine } from "./appUpdate";
   import {
     choiceOf,
+    type AppUpdateStatus,
     type Choice,
     type FolderKind,
     type Settings,
@@ -22,22 +25,31 @@
     engine,
     checking,
     checkMessage,
+    appUpdate,
     onchange,
     onpickdir,
     oncheck,
     onopenlogs,
+    onappcheck,
+    onappinstall,
     onclose,
   }: {
     settings: SettingsView;
     engine: EngineState;
     checking: boolean;
     checkMessage: string;
+    /** DropVid's own update (EN-11); null outside the app. */
+    appUpdate: AppUpdateStatus | null;
     onchange: (next: Settings) => void;
     onpickdir: (kind: FolderKind) => void;
     oncheck: () => void;
     onopenlogs: () => void;
+    onappcheck: () => void;
+    onappinstall: () => void;
     onclose: () => void;
   } = $props();
+
+  const ready = $derived(readyVersion(appUpdate));
 
   const THEMES: {
     value: Theme;
@@ -60,6 +72,7 @@
       audio_format: s.audio_format,
       auto_start: s.auto_start,
       theme: s.theme,
+      auto_update: s.auto_update,
     };
   }
 
@@ -92,6 +105,9 @@
     <h2>Downloads</h2>
     <div class="group">
       <div class="row">
+        <span class="ico" aria-hidden="true">
+          <Icon name="film" size={17} />
+        </span>
         <div class="row-text">
           <span class="label">Videos folder</span>
           <span class="value" title={settings.effective_download_dir ?? ""}>
@@ -110,6 +126,9 @@
         </div>
       </div>
       <div class="row">
+        <span class="ico" aria-hidden="true">
+          <Icon name="music" size={17} />
+        </span>
         <div class="row-text">
           <span class="label">Audio folder</span>
           <span class="value" title={settings.effective_audio_dir ?? ""}>
@@ -132,6 +151,9 @@
         </div>
       </div>
       <div class="row">
+        <span class="ico" aria-hidden="true">
+          <Icon name="layers" size={17} />
+        </span>
         <div class="row-text">
           <span class="label">Default quality</span>
           <span class="value">For new links; each download can change it.</span>
@@ -141,6 +163,9 @@
         </div>
       </div>
       <label class="row">
+        <span class="ico" aria-hidden="true">
+          <Icon name="zap" size={17} />
+        </span>
         <span class="row-text">
           <span class="label">Start downloads right away</span>
           <span class="value">Off: pick quality on each card, then Start</span>
@@ -154,12 +179,18 @@
         />
       </label>
     </div>
-    <p class="note">Up to 5 downloads run at once; the rest wait their turn.</p>
+    <p class="note">
+      <Icon name="clock" size={14} /> Up to 5 downloads run at once; the rest wait
+      their turn.
+    </p>
 
     <h2>Appearance</h2>
     <div class="group">
       <div class="row">
-        <span class="label">Theme</span>
+        <span class="ico" aria-hidden="true">
+          <Icon name="palette" size={17} />
+        </span>
+        <span class="label grow">Theme</span>
         <Segmented
           label="Theme"
           name="theme"
@@ -170,15 +201,78 @@
       </div>
     </div>
 
+    <h2>DropVid updates</h2>
+    <div class="group">
+      <div class="row">
+        <span class="ico" aria-hidden="true">
+          <Icon name="update" size={17} />
+        </span>
+        <div class="row-text">
+          <span class="label">Version {appUpdate?.current ?? "—"}</span>
+          <span
+            class="value"
+            class:warn={appUpdate?.state === "failed"}
+            role="status"
+            aria-live="polite"
+          >
+            {updateLine(appUpdate)}
+          </span>
+        </div>
+        <div class="row-controls">
+          {#if ready}
+            <button class="btn primary" onclick={onappinstall}>
+              <Icon name="retry" size={15} /> Restart to update
+            </button>
+          {:else}
+            <button
+              class="btn"
+              onclick={onappcheck}
+              disabled={updateBusy(appUpdate) || appUpdate === null}
+            >
+              <Icon
+                name={updateBusy(appUpdate) ? "spinner" : "retry"}
+                size={15}
+              />
+              Check for updates
+            </button>
+          {/if}
+        </div>
+      </div>
+      <label class="row">
+        <span class="ico" aria-hidden="true">
+          <Icon name="download" size={17} />
+        </span>
+        <span class="row-text">
+          <span class="label">Update DropVid automatically</span>
+          <span class="value">
+            Downloads new releases from GitHub; you choose when to restart
+          </span>
+        </span>
+        <input
+          class="switch"
+          type="checkbox"
+          role="switch"
+          checked={settings.auto_update}
+          onchange={(e) => set({ auto_update: e.currentTarget.checked })}
+        />
+      </label>
+    </div>
+
     <h2>Engine</h2>
     <div class="group">
       {#each engine.status?.tools ?? [] as t (t.tool)}
         <div class="row">
-          <span class="label">{toolName(t.tool)}</span>
+          <span class="ico" aria-hidden="true">
+            <Icon name="wrench" size={17} />
+          </span>
+          <span class="label grow">{toolName(t.tool)}</span>
           <code class="value mono">{t.version ?? "not installed"}</code>
         </div>
       {/each}
       <div class="row">
+        <span class="ico" aria-hidden="true">
+          <Icon name="info" size={17} />
+        </span>
         <span class="value status" role="status" aria-live="polite">
           {checkMessage || "Updates are checked before every download."}
         </span>
@@ -210,6 +304,9 @@
     margin: 0 auto;
   }
   .note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin: 8px 2px 0;
     color: var(--text-2);
     font-size: 0.8125rem;
@@ -254,6 +351,23 @@
   }
   .row + .row {
     border-top: 1px solid var(--border);
+  }
+  /* Leading icon tile: tangerine on soft tangerine. */
+  .ico {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+  .grow {
+    flex: 1;
+  }
+  .warn {
+    color: var(--warning);
   }
   .row-text {
     display: flex;

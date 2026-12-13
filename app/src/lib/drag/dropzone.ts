@@ -40,7 +40,17 @@ export type Icon =
   | "checkmark"
   | "playlist"
   | "channel"
-  | "select-all";
+  | "select-all"
+  | "eye"
+  | "eye-off"
+  | "music"
+  | "pointer"
+  | "update"
+  | "palette"
+  | "wrench"
+  | "zap"
+  | "layers"
+  | "info";
 
 export interface View {
   /** Big line in the drop zone. */

@@ -92,6 +92,13 @@ impl Provider for YouTubeProvider {
         }
     }
 
+    fn is_unavailable_title(&self, title: &str) -> bool {
+        matches!(
+            title.trim(),
+            "[Private video]" | "[Deleted video]" | "[Unavailable video]"
+        )
+    }
+
     fn channel_tab_url(&self, channel: &Url, tab: ChannelTab) -> Url {
         let mut url = channel.clone();
         if let Ok(mut segments) = url.path_segments_mut() {
@@ -339,6 +346,20 @@ mod tests {
             assert!(matches, "{url}");
             assert_eq!(got, kind, "{url}");
             assert_eq!(canonical, None, "{url}");
+        }
+    }
+
+    #[test]
+    fn unavailable_titles() {
+        for t in [
+            "[Private video]",
+            "[Deleted video]",
+            " [Unavailable video] ",
+        ] {
+            assert!(YouTubeProvider.is_unavailable_title(t), "{t}");
+        }
+        for t in ["Private video", "[Private video] reaction", "Song"] {
+            assert!(!YouTubeProvider.is_unavailable_title(t), "{t}");
         }
     }
 
