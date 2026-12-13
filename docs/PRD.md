@@ -1,0 +1,197 @@
+# DropVid — Product Requirements Document
+
+| Field        | Value                         |
+|--------------|-------------------------------|
+| Status       | Draft v0.1                    |
+| Last updated | 2026-12-13                    |
+| Owner        | youssef-mhmd                  |
+| Scope        | v1.0 (YouTube only)           |
+
+---
+
+## 1. Summary
+
+DropVid is a desktop app for downloading videos by **dragging a link onto the window**. The UI notices a drag *as it enters* the window, works out whether what is being dragged is a link, and tells the user before they let go: "drop to download", "this link isn't supported yet", or "that's not a link".
+
+Downloads run through DropVid's own **engine**, written in Rust, which manages its own copies of **yt-dlp** and **FFmpeg**. Before every download the engine checks the official GitHub releases of both tools and updates them if a newer version exists, so downloads don't break when YouTube changes.
+
+v1 supports YouTube only. The engine is built so that more sites can be turned on later without restructuring.
+
+## 2. Problem
+
+- YouTube changes often. yt-dlp ships fixes quickly, but users with an old copy keep hitting broken downloads and don't know why.
+- Command-line tools (yt-dlp + FFmpeg) are powerful but out of reach for most people, and they have to be installed and updated by hand.
+- Existing GUI downloaders are slow to start, full of ads, or bundle stale tool versions.
+
+## 3. Goals
+
+| # | Goal | Measure |
+|---|------|---------|
+| G1 | Download a YouTube video in one gesture | Drag → drop → file on disk with no other required step |
+| G2 | Tell the user what will happen **before** they drop | Drop-zone state updates within 50 ms of the drag entering the window |
+| G3 | Never download with stale tools | 100% of downloads preceded by an update check (or an explicit, logged "check failed, using cached version") |
+| G4 | Fast and reliable | Cold start < 1 s; idle memory < 80 MB; no crash on bad input |
+| G5 | Zero manual setup | First launch fetches yt-dlp and FFmpeg automatically |
+
+### Non-goals (v1)
+
+- Sites other than YouTube (designed for, not enabled).
+- Playlists and channels (single videos only; playlist link → clear "not supported yet" message).
+- Logged-in / members-only / age-restricted content that needs cookies.
+- Video editing, trimming, or format conversion beyond what's needed to merge streams.
+- Mobile apps or a browser extension.
+
+## 4. Users
+
+- **Casual user**: wants a video saved locally, doesn't know what yt-dlp is. Needs it to "just work".
+- **Power user**: knows yt-dlp, wants a faster flow and sane defaults (quality, folder, audio-only) without typing commands.
+
+## 5. User stories
+
+1. As a user, when I start dragging a YouTube link from my browser onto DropVid, I see the window light up and say "Drop to download".
+2. As a user, when I drag something that isn't a link (a file, an image, plain text), the window tells me it can't use it, so I don't drop by mistake.
+3. As a user, when I drag a link from a site that isn't supported, I'm told so before I drop.
+4. As a user, after dropping, I see the video title and thumbnail, then a progress bar with speed and ETA.
+5. As a user, I can pick quality (best / 1080p / 720p / audio-only) and a download folder, and those choices are remembered.
+6. As a user, I can paste a link (Ctrl/Cmd+V) instead of dragging.
+7. As a user, I can queue several downloads and cancel any of them.
+8. As a user, if the tools are being updated, I see "Updating engine…" instead of a silent pause.
+9. As a user who is offline or rate-limited by GitHub, my download still proceeds with the tools I already have, and I'm told the update check was skipped.
+
+## 6. Functional requirements
+
+### 6.1 Drop zone and link-intent detection (UI)
+
+| ID | Requirement |
+|----|-------------|
+| UI-1 | The whole window is a drop target. |
+| UI-2 | On `dragenter`/`dragover`, the UI classifies the drag **from its data types alone** (see note below) into: `link-likely` (`text/uri-list` or `text/x-moz-url` present), `text-maybe-link` (`text/plain` only), `file` (`Files` present), `unknown`. |
+| UI-3 | Each class has a distinct visual state: link-likely → highlighted "Drop to download"; text-maybe-link → neutral "Drop if it's a link"; file → "Files aren't supported — drop a link"; unknown → muted. |
+| UI-4 | On `drop`, the UI reads the payload, extracts the first URL, and sends it to the engine for validation. The engine is the source of truth for "is this supported". |
+| UI-5 | Validation result states: `supported` (YouTube video) → start download flow; `unsupported-site`; `unsupported-kind` (e.g. playlist, channel, live stream); `not-a-link`. Each shows a short message for ~3 s. |
+| UI-6 | Paste (Ctrl/Cmd+V anywhere in the window) goes through the same validation path as drop. |
+| UI-7 | Leaving the window (`dragleave`) or pressing Esc resets the drop zone within one frame. |
+| UI-8 | Drop-zone states are announced to screen readers (ARIA live region) and are not conveyed by color alone. |
+
+> **Platform constraint.** Browsers/webviews only expose a drag's *types* during `dragenter`/`dragover`; the actual URL text is readable only on `drop`. So "detect before drop" means *intent* (is it a link-shaped drag?), and "is it a YouTube video?" is decided the instant it's dropped. On some platforms the drop may also arrive as a native window drag-drop event; the Tauri window must be configured so HTML5 drag events reach the webview (`dragDropEnabled: false`) and this must be verified on Windows, macOS and Linux (see Risk R3).
+
+### 6.2 Download flow
+
+| ID | Requirement |
+|----|-------------|
+| DL-1 | On a valid link, the engine runs the update check (§6.3), then fetches metadata (title, duration, thumbnail, available formats) and shows a preview card. |
+| DL-2 | Download starts automatically with the saved default quality; the user can change quality on the card before it starts (configurable "auto-start" setting, default on). |
+| DL-3 | Progress reports: percent, downloaded/total bytes, speed, ETA, and stage (`checking-updates`, `fetching-info`, `downloading-video`, `downloading-audio`, `merging`, `done`). Updates at most 10×/s to the UI. |
+| DL-4 | Separate video/audio streams are merged with the managed FFmpeg into MP4 (H.264/AAC where available) or MKV when MP4 isn't possible without re-encoding. Audio-only outputs M4A (or MP3 via FFmpeg if chosen). |
+| DL-5 | Output file names come from the video title, sanitized for the OS; collisions get ` (1)`, ` (2)`… suffixes. |
+| DL-6 | Queue: up to N concurrent downloads (default 2, configurable 1–4); the rest wait. Each item can be cancelled; cancelling kills the child processes and removes partial files. |
+| DL-7 | Errors from yt-dlp are mapped to plain messages (e.g. "Video is private", "Video unavailable in your region", "Network error — retry?"), with the raw log available behind a "Details" toggle. |
+| DL-8 | Finished items offer "Open file" and "Show in folder". |
+
+### 6.3 Engine and tool updates
+
+The engine is a Rust library crate (`dropvid-engine`) that the app calls. It owns the yt-dlp and FFmpeg binaries; it never relies on copies on the user's `PATH`.
+
+| ID | Requirement |
+|----|-------------|
+| EN-1 | Binaries live in the app data directory, e.g. `<data_dir>/dropvid/bin/{yt-dlp,ffmpeg,ffprobe}[.exe]`, with a `manifest.json` recording version, source URL, SHA-256 and install time for each. |
+| EN-2 | **Before every download**, the engine checks the latest release of each tool on GitHub (sources in §6.4) and compares it with the manifest. |
+| EN-3 | If newer: download to a temp file → verify SHA-256 against the release's published checksum file → `chmod +x` (Unix) → atomically replace the old binary → update manifest. A failed verification aborts the update and keeps the old binary. |
+| EN-4 | Update checks use conditional requests (`If-None-Match` with the stored ETag) to keep traffic and rate-limit use low. Requests send a `User-Agent: DropVid/<version>` header and no personal data. |
+| EN-5 | **Fail-open:** if the check fails (offline, timeout > 5 s, HTTP 403/429 rate limit), the download continues with the installed version and the UI shows a non-blocking notice. If no binary is installed at all, the download fails with a clear "Couldn't install the engine — check your connection" message. |
+| EN-6 | Concurrent downloads share one update check: if a check/update is in progress, other downloads wait for it rather than starting their own. A binary is never replaced while a process is using it (wait for running jobs, or install side-by-side and switch on next job). |
+| EN-7 | First launch runs the install automatically with a visible progress screen. |
+| EN-8 | Settings show installed versions of yt-dlp and FFmpeg and a "Check now" button. |
+| EN-9 | The engine spawns yt-dlp with explicit arguments (`--ffmpeg-location` pointing at the managed FFmpeg, `--newline`, a machine-readable `--progress-template`, `--no-playlist`, `--no-update`) and parses its output line by line. yt-dlp's own self-updater is disabled so DropVid is the only thing that updates it. |
+| EN-10 | The site check is a pluggable `Provider` trait (`matches(url)`, `classify(url) -> {Video, Playlist, Channel, Live, …}`, `ytdlp_args(...)`). v1 ships only `YouTubeProvider` (youtube.com, www/m/music subdomains, youtu.be, /shorts/). Adding a site = adding a provider. |
+
+### 6.4 Update sources
+
+| Tool | Version check | Binary download | Checksum |
+|------|---------------|-----------------|----------|
+| yt-dlp | `GET https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest` | Release asset per OS: `yt-dlp.exe` (Windows), `yt-dlp_macos` (macOS), `yt-dlp_linux` / `yt-dlp_linux_aarch64` (Linux) | `SHA2-256SUMS` asset in the same release |
+| FFmpeg | See note | See note | See note |
+
+> **FFmpeg note (decision needed — D1).** The official FFmpeg GitHub repo (`FFmpeg/FFmpeg`) is a source mirror: it has version tags but **publishes no prebuilt binaries**. Options:
+> - **(Recommended)** Download from **`yt-dlp/FFmpeg-Builds`** (GitHub releases, maintained by the yt-dlp team, includes patches yt-dlp relies on) for Windows and Linux, verified with its `checksums.sha256`. For macOS, which that project doesn't build, use a pinned macOS build source chosen in M1.
+> - Use **`BtbN/FFmpeg-Builds`** (Windows/Linux) — widely used, same macOS gap.
+> - Compare against official `FFmpeg/FFmpeg` tags for "is there a new FFmpeg version?" but still download from one of the build projects above.
+>
+> Unlike yt-dlp, FFmpeg rarely needs updating for YouTube to keep working, so a check failure for FFmpeg should never block a download.
+
+### 6.5 Settings
+
+Download folder (default: OS Downloads folder), default quality, container preference (MP4/MKV), audio-only format (M4A/MP3), max concurrent downloads, auto-start on drop, theme (system/light/dark). Stored as a TOML/JSON file in the app config directory.
+
+## 7. Non-functional requirements
+
+| ID | Requirement |
+|----|-------------|
+| NF-1 | **Platforms:** Windows 10+, macOS 12+ (Intel & Apple Silicon), Linux x86_64 (and aarch64 where yt-dlp/FFmpeg builds exist). |
+| NF-2 | **Performance:** cold start < 1 s on a mid-range machine; idle RAM < 80 MB; drop-zone state change < 50 ms. |
+| NF-3 | **Reliability:** no `unwrap()`/`expect()` on any path reachable from user input or network data; every child process is killed on app exit or cancel; partial files cleaned up. |
+| NF-4 | **Security:** only HTTPS; only downloads from the allow-listed GitHub repos; SHA-256 verified before any binary is made executable; URL passed to yt-dlp as a separate argument (never through a shell); `--` before the URL so it can't be read as an option. |
+| NF-5 | **Privacy:** no telemetry in v1. The only network calls are GitHub (updates) and the video site (download). |
+| NF-6 | **Package size:** installer < 15 MB (tools are fetched on first run, not bundled). |
+| NF-7 | **Logs:** rotating log file in the app data dir, readable from Settings → "Open logs". |
+
+## 8. Architecture
+
+```
+┌──────────────────────── Tauri app (dropvid-app) ────────────────────────┐
+│  Webview UI (TypeScript)                                                │
+│   • drop zone + intent detection  • queue view  • settings              │
+│            │  invoke() commands           ▲ events (progress, status)   │
+│            ▼                              │                             │
+│  Tauri command layer (Rust)  ──────────────┘                            │
+└────────────┬────────────────────────────────────────────────────────────┘
+             ▼
+┌──────────────────────── dropvid-engine (Rust lib) ──────────────────────┐
+│  providers/   Provider trait, YouTubeProvider (URL → supported? kind?)  │
+│  updater/     GitHub release check, download, SHA-256 verify, swap     │
+│  tools/       manifest, binary paths, version probing                   │
+│  jobs/        queue, spawn yt-dlp (tokio::process), progress parsing,   │
+│               cancellation, cleanup                                     │
+│  errors       thiserror types mapped to user-facing messages            │
+└──────────────┬───────────────────────────────┬──────────────────────────┘
+               ▼                               ▼
+        yt-dlp (managed)  ──uses──▶   ffmpeg / ffprobe (managed)
+```
+
+**Tech choices**
+
+- **App shell:** Tauri v2 — Rust backend, small binaries, native webview.
+- **Engine:** Rust, `tokio` (async runtime + process spawning), `reqwest` with `rustls` (HTTPS), `serde`/`serde_json`, `sha2`, `thiserror`, `tracing`, `semver`/date-version compare, `url`.
+- **Frontend:** TypeScript + a light framework (Svelte or Solid — decided in M0, decision D2). No heavy UI kit.
+- **Workspace layout:** Cargo workspace with `crates/dropvid-engine` (no Tauri dependency, testable on its own) and `app/` (Tauri + UI). A small `dropvid-cli` binary for testing the engine without the UI is optional but encouraged.
+
+## 9. UX notes
+
+- Single window, ~480×560 default. Empty state is one big drop target: an icon and "Drop a YouTube link here (or paste)".
+- While a drag is over the window, the whole window becomes the drop zone (border + tint + message), so it's obvious from across the screen.
+- The download list sits below the drop zone and grows as items are added.
+- Engine status lives in a small footer: "Engine up to date · yt-dlp 2026.12.01" / "Updating yt-dlp…" / "Offline — using yt-dlp 2026.11.20".
+
+## 10. Risks
+
+| ID | Risk | Mitigation |
+|----|------|------------|
+| R1 | GitHub API unauthenticated limit (60 req/h per IP) hit by heavy users or shared IPs, since checks run before *every* download. | ETag conditional requests; one shared check across concurrent jobs; fail-open (EN-5); fall back to the `releases/latest` redirect on github.com (no API quota) to read the latest tag. |
+| R2 | No official FFmpeg binaries (see D1). | Use yt-dlp/FFmpeg-Builds + verified checksums; pick a macOS source in M1. |
+| R3 | Drag-and-drop behaves differently per OS webview (WebView2, WKWebView, WebKitGTK); some don't expose `text/uri-list` during dragover. | Prototype detection on all three in M2 before building the rest of the UI; fall back to treating any `text/plain` drag as "maybe a link". |
+| R4 | macOS Gatekeeper / Windows SmartScreen block downloaded binaries. | Remove quarantine attribute after verification on macOS; document SmartScreen behavior; sign the app itself in M6. |
+| R5 | YouTube breaks yt-dlp between releases. | That's the reason for update-before-download; surface "update available but not yet released" errors clearly. |
+| R6 | Legal / Terms of Service of video platforms. | Include a notice that users are responsible for having the right to download content; no DRM circumvention; no features aimed at bypassing access controls. |
+
+## 11. Open decisions
+
+| ID | Decision | Recommendation |
+|----|----------|----------------|
+| D1 | FFmpeg binary source | yt-dlp/FFmpeg-Builds (Win/Linux) + chosen macOS source |
+| D2 | Frontend framework | Svelte (small runtime, simple state) |
+| D3 | Bundle tools in installer vs. fetch on first run | Fetch on first run (keeps installer small, always current) |
+| D4 | Version-compare strategy for yt-dlp (date tags like `2026.12.01`) | Compare tags as dotted dates; treat any differing tag that's newer by release date as an update |
+
+## 12. Future (post-v1)
+
+More sites via new providers, playlists, subtitles, cookies-from-browser for logged-in content, clipboard watcher ("you copied a YouTube link — download?"), browser extension, system tray mode, CLI.
