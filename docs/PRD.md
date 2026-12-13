@@ -73,7 +73,7 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 | UI-7 | Leaving the window (`dragleave`) or pressing Esc resets the drop zone within one frame. |
 | UI-8 | Drop-zone states are announced to screen readers (ARIA live region) and are not conveyed by color alone. |
 
-> **Platform constraint.** Browsers/webviews only expose a drag's *types* during `dragenter`/`dragover`; the actual URL text is readable only on `drop`. So "detect before drop" means *intent* (is it a link-shaped drag?), and "is it a YouTube video?" is decided the instant it's dropped. On some platforms the drop may also arrive as a native window drag-drop event; the Tauri window must be configured so HTML5 drag events reach the webview (`dragDropEnabled: false`) and this must be verified on Windows, macOS and Linux (see Risk R3).
+> **Platform constraint.** Browsers/webviews only expose a drag's *types* during `dragenter`/`dragover`; the actual URL text is readable only on `drop`. So "detect before drop" means *intent* (is it a link-shaped drag?), and "is it a YouTube video?" is decided the instant it's dropped. On some platforms the drop may also arrive as a native window drag-drop event; the Tauri window must be configured so HTML5 drag events reach the webview (`dragDropEnabled: false`) and this must be verified on Windows, macOS and Linux (see Risk R3). Findings per OS are recorded in [`spikes/drag-drop.md`](spikes/drag-drop.md). On WebKitGTK a file drag advertises only `text/uri-list`, so it can't be told apart from a link until the drop.
 
 ### 6.2 Download flow
 

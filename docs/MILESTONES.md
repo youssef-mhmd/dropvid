@@ -68,19 +68,22 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Verified with the real yt-dlp 2026.12.12 + FFmpeg on Linux against a local HLS stream (separate video/audio → merged file with both streams, MP3 extraction, 720p preset, collision suffix, clean output folder). **Not yet verified against YouTube itself**: the development environment blocks youtube.com. Run `DROPVID_TEST_YOUTUBE_URL=<url> cargo test -p dropvid-engine --test e2e -- --ignored` or the CLI on a normal machine to close this out. Playlist refusal is verified.
 
-## M3 — UI: drop zone & link-intent detection
+## M3 — UI: drop zone & link-intent detection (Linux ✅; Windows/macOS spike pending)
 
 **Goal:** the core UX, with a stubbed backend (UI-1…UI-8).
 
-- [ ] **Spike first (R3):** confirm HTML5 drag events reach the webview with `dragDropEnabled: false` on WebView2, WKWebView and WebKitGTK; record what `dataTransfer.types` each exposes for links dragged from Chrome, Firefox, Safari, Edge.
-- [ ] Drag classifier: `link-likely | text-maybe-link | file | unknown` from types only (UI-2).
-- [ ] Visual states for each class + reset on `dragleave`/Esc (UI-3, UI-7).
-- [ ] Drop + paste handlers extract the URL and call a `validate_url` command (stubbed) (UI-4, UI-6).
-- [ ] Result toasts for `supported | unsupported-site | unsupported-kind | not-a-link` (UI-5).
-- [ ] ARIA live region + non-color cues (UI-8).
-- [ ] Unit tests for the classifier and URL extraction.
+- [x] **Spike first (R3):** HTML5 drag events reach the webview with `dragDropEnabled: false` on WebKitGTK; types recorded in [`spikes/drag-drop.md`](spikes/drag-drop.md). Built-in drag inspector (Ctrl+Shift+D) for recording the rest.
+- [ ] Spike on WebView2 (Windows) and WKWebView (macOS) with links from Chrome, Firefox, Safari and Edge: needs real machines — fill in the tables in `spikes/drag-drop.md`.
+- [x] Drag classifier: `link-likely | text-maybe-link | file | unknown` from types only (UI-2) — `app/src/lib/drag/intent.ts`.
+- [x] Visual states for each class + reset on `dragleave`/Esc/stale drag (UI-3, UI-7) — `DropZone.svelte`, `drag/dropzone.ts`.
+- [x] Drop + paste handlers extract the payload and call the real `validate_url` command (the engine, not a stub) (UI-4, UI-6) — `drag/payload.ts`.
+- [x] Result messages for `supported | unsupported-site | unsupported-kind | not-a-link`, ~3 s (UI-5).
+- [x] ARIA live region + icon/text per state, not color alone (UI-8).
+- [x] Unit tests for the classifier, payload extraction and state views (vitest, `npm test`).
 
 **Done when:** on all three OSes, dragging a YouTube link from a browser shows "Drop to download" before release, dragging a file shows the file warning, and dropping triggers the right toast.
+
+> Verified on Linux: vitest (25), a Playwright run against the built UI with a mocked backend (24 checks, including dark mode and next-frame feedback), and the real Tauri app under Xvfb with real X11 drags. Link and text drops show the canonical YouTube URL; file drops show the file warning; paste and Esc work. On WebKitGTK a *file* hover shows "Drop to download", because the webview hides file types (see spike). Windows and macOS still need the spike rows above.
 
 ## M4 — UI ↔ engine integration
 

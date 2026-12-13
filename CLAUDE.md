@@ -29,6 +29,9 @@ crates/dropvid-engine/   Rust lib, no Tauri dependency
 crates/dropvid-cli/      thin CLI over the engine, for testing without the UI
 app/                     Tauri v2 app
   src/                   SvelteKit UI (SPA, TypeScript, Svelte 5 runes)
+    lib/drag/            intent.ts (types → class), payload.ts (drop data → text/files), dropzone.ts (state → view)
+    lib/DropZone.svelte  drag/drop/paste handling; lib/DragInspector.svelte (Ctrl+Shift+D) records drag data
+    lib/engine.ts        typed wrappers for Tauri commands
   src-tauri/             Rust shell: commands/events bridging UI ↔ engine
 docs/                    PRD, milestones
 ```
@@ -50,6 +53,7 @@ cargo test -p dropvid-engine --test e2e -- --ignored       # real yt-dlp+FFmpeg 
 DROPVID_TEST_YOUTUBE_URL=<url> cargo test -p dropvid-engine --test e2e -- --ignored  # + real YouTube
 cd app && npm run tauri dev                    # run the app
 cd app && npm run lint && npm run check        # Prettier + svelte-check
+cd app && npm test                             # vitest (drag classifier, payload, states)
 ```
 
 Linux needs the Tauri system packages: `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev`.
@@ -77,6 +81,7 @@ Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates
 
 ### UI
 - Drag intent is decided from `dataTransfer.types` during `dragenter`/`dragover` (contents aren't readable until `drop`). The engine is the source of truth for "is this URL supported" — the UI doesn't duplicate URL rules.
+- WebKitGTK quirks (see `docs/spikes/drag-drop.md`): `dragleave` has `relatedTarget === null` on internal moves (use the depth counter); file drags show only `text/uri-list` with empty data on drop (treat as files); with Ctrl held, `e.key` is a control char (use `e.code`).
 - Drop-zone states must not rely on color alone and must be announced via an ARIA live region.
 
 ### Testing
