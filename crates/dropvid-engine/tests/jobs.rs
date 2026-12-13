@@ -402,6 +402,56 @@ async fn cancel_kills_process_tree_and_cleans_up() {
     );
 }
 
+/// Drains a job's events as they arrive, so a hung test can show what each job did.
+struct Recorder {
+    events: Arc<std::sync::Mutex<Vec<JobEvent>>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Recorder {
+    fn new(mut job: JobHandle) -> Self {
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
+        let task = tokio::spawn(async move {
+            while let Some(e) = job.next_event().await {
+                sink.lock().unwrap().push(e);
+            }
+        });
+        Self { events, task }
+    }
+
+    fn events(&self) -> Vec<JobEvent> {
+        self.events.lock().unwrap().clone()
+    }
+
+    async fn finish(self) -> (Vec<JobEvent>, JobEvent) {
+        tokio::time::timeout(Duration::from_secs(30), self.task)
+            .await
+            .expect("job timed out")
+            .unwrap();
+        let events = self.events();
+        let last = events.last().cloned().expect("no events");
+        (events, last)
+    }
+}
+
+impl Fixture {
+    /// Like `started`, but on timeout shows every job's events.
+    async fn started_or_dump(&self, n: u32, jobs: &[&Recorder]) {
+        for _ in 0..500 {
+            if self.has_started(n) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let dump: Vec<_> = jobs.iter().map(|j| j.events()).collect();
+        panic!(
+            "hold-{n} never started; out dir: {:?}; events: {dump:#?}",
+            self.out_entries()
+        );
+    }
+}
+
 async fn finish(job: JobHandle) -> (Vec<JobEvent>, JobEvent) {
     let mut events = Vec::new();
     let last = tokio::time::timeout(
@@ -430,23 +480,26 @@ async fn next_stage(job: &mut JobHandle) -> Stage {
 async fn queue_runs_two_at_a_time_in_order() {
     let f = fixture().await;
     assert_eq!(f.engine.max_concurrent(), 2, "default (DL-6)");
-    let jobs: Vec<JobHandle> = (1..=4).map(|n| f.start(&format!("hold-{n}"))).collect();
-    f.started(1).await;
-    f.started(2).await;
+    let jobs: Vec<Recorder> = (1..=4)
+        .map(|n| Recorder::new(f.start(&format!("hold-{n}"))))
+        .collect();
+    let all: Vec<&Recorder> = jobs.iter().collect();
+    f.started_or_dump(1, &all).await;
+    f.started_or_dump(2, &all).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!f.has_started(3) && !f.has_started(4), "only 2 at once");
 
     f.go(2);
-    f.started(3).await; // first in line
+    f.started_or_dump(3, &all).await; // first in line
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!f.has_started(4));
     f.go(1);
-    f.started(4).await;
+    f.started_or_dump(4, &all).await;
     f.go(3);
     f.go(4);
 
     for (i, job) in jobs.into_iter().enumerate() {
-        let (events, last) = finish(job).await;
+        let (events, last) = job.finish().await;
         assert!(
             matches!(last, JobEvent::Done { .. }),
             "job {}: {last:?}",
