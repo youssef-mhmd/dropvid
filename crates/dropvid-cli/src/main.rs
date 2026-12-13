@@ -1,16 +1,17 @@
 //! `dropvid-cli` — drive the engine without the UI.
 //!
-//! `download <url>` arrives in M2 (see `docs/MILESTONES.md`).
-
 use std::io::Write;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+use dropvid_engine::jobs::{AudioFormat, Container, DownloadOptions, JobEvent, Quality, Stage};
 use dropvid_engine::logging::{self, LogOptions};
+use dropvid_engine::providers::Validation;
 use dropvid_engine::tools::ToolId;
 use dropvid_engine::updater::{ToolOutcome, UpdateEvent, UpdateReport, Updater};
-use dropvid_engine::{Paths, Platform};
+use dropvid_engine::{Engine, Paths, Platform};
 
 #[derive(Debug, Parser)]
 #[command(name = "dropvid-cli", version, about)]
@@ -25,6 +26,28 @@ enum Command {
     Version,
     /// Print where DropVid keeps its binaries, logs and settings.
     Paths,
+    /// Say whether DropVid can download a link (no network).
+    Check {
+        /// A link, or text containing one.
+        text: String,
+    },
+    /// Download a video.
+    Download {
+        /// A link, or text containing one.
+        text: String,
+        /// best, 1080p, 720p or audio.
+        #[arg(short, long, default_value = "best")]
+        quality: Quality,
+        /// Audio-only format: m4a or mp3.
+        #[arg(long, default_value = "m4a")]
+        audio_format: AudioFormat,
+        /// Always use MKV instead of preferring MP4.
+        #[arg(long)]
+        mkv: bool,
+        /// Output folder (default: your Downloads folder).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
     /// Manage the yt-dlp and FFmpeg binaries.
     Engine {
         #[command(subcommand)]
@@ -64,9 +87,136 @@ async fn main() -> Result<()> {
             println!("logs:   {}", paths.log_dir().display());
             println!("config: {}", paths.config_dir().display());
         }
+        Command::Check { text } => {
+            let validation = Engine::new(paths)?.validate(&text);
+            println!("{}", validation.message());
+            if let Validation::Supported(url) = validation {
+                println!("{}", url.url());
+            } else {
+                std::process::exit(2);
+            }
+        }
+        Command::Download {
+            text,
+            quality,
+            audio_format,
+            mkv,
+            out,
+        } => {
+            let out = match out.or_else(dropvid_engine::paths::default_download_dir) {
+                Some(out) => out,
+                None => anyhow::bail!("no Downloads folder found; pass --out"),
+            };
+            let options = DownloadOptions {
+                quality,
+                audio_format,
+                container: if mkv { Container::Mkv } else { Container::Mp4 },
+                output_dir: out,
+            };
+            let ok = download(Engine::new(paths)?, &text, options).await?;
+            if !ok {
+                std::process::exit(1);
+            }
+        }
         Command::Engine { command } => engine(paths, command).await?,
     }
     Ok(())
+}
+
+async fn download(engine: Engine, text: &str, options: DownloadOptions) -> Result<bool> {
+    let url = match engine.validate(text) {
+        Validation::Supported(url) => url,
+        other => {
+            eprintln!("{}", other.message());
+            return Ok(false);
+        }
+    };
+    let job = engine.download(url, options);
+    let cancel = job.cancel_token();
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            eprintln!("\ncancelling…");
+            cancel.cancel();
+        }
+    });
+
+    let last = job.wait(print_job_event).await;
+    eprintln!();
+    Ok(match last {
+        JobEvent::Done { path } => {
+            println!("{}", path.display());
+            true
+        }
+        JobEvent::Failed { failure } => {
+            eprintln!("error: {}", failure.message);
+            if let Some(details) = failure.details {
+                eprintln!("\n{details}");
+            }
+            false
+        }
+        _ => {
+            eprintln!("cancelled");
+            false
+        }
+    })
+}
+
+fn print_job_event(event: &JobEvent) {
+    let mut err = std::io::stderr();
+    let _ = match event {
+        JobEvent::Stage { stage } => write!(err, "\n{}", stage_label(*stage)),
+        JobEvent::Engine { report } => {
+            for r in report.tools.iter().filter(|r| r.outcome.is_degraded()) {
+                let _ = write!(
+                    err,
+                    "\nnote: {} update check failed, using {}",
+                    r.tool,
+                    r.outcome.version()
+                );
+            }
+            Ok(())
+        }
+        JobEvent::Info { info } => write!(
+            err,
+            "\n{}{}",
+            info.title.as_deref().unwrap_or("(untitled)"),
+            info.duration
+                .map(|d| format!(" [{}:{:02}]", d as u64 / 60, d as u64 % 60))
+                .unwrap_or_default()
+        ),
+        JobEvent::Progress { progress: p } => {
+            let mb = |b: u64| b as f64 / 1_048_576.0;
+            let mut line = format!("\r  {}", stage_label(p.stage));
+            if let Some(pct) = p.percent {
+                line.push_str(&format!(" {pct:5.1}%"));
+            }
+            if let Some(total) = p.total_bytes {
+                line.push_str(&format!(" of {:.1} MB", mb(total)));
+            }
+            if let Some(speed) = p.speed {
+                line.push_str(&format!(" at {:.1} MB/s", speed / 1_048_576.0));
+            }
+            if let Some(eta) = p.eta {
+                line.push_str(&format!(", {eta}s left"));
+            }
+            write!(err, "{line}    ")
+        }
+        _ => Ok(()),
+    };
+    let _ = err.flush();
+}
+
+fn stage_label(stage: Stage) -> &'static str {
+    match stage {
+        Stage::CheckingUpdates => "checking engine updates…",
+        Stage::FetchingInfo => "fetching video info…",
+        Stage::DownloadingVideo => "downloading video",
+        Stage::DownloadingAudio => "downloading audio",
+        Stage::Downloading => "downloading",
+        Stage::Merging => "merging…",
+        Stage::Converting => "converting…",
+        Stage::Processing => "processing…",
+    }
 }
 
 async fn engine(paths: Paths, command: EngineCommand) -> Result<()> {

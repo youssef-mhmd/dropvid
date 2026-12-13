@@ -6,7 +6,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 |---|-----------|---------|
 | M0 ✅ | Project skeleton | Workspace builds, CI green on 3 OSes |
 | M1 ✅ | Engine: tool manager & updater | Engine installs/updates yt-dlp + FFmpeg from GitHub, verified |
-| M2 | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
+| M2 ✅ | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
 | M3 | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
 | M4 | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
 | M5 | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
@@ -47,22 +47,26 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Verified on Linux x86_64 against real GitHub (yt-dlp 2026.12.12, FFmpeg N-129943). The tamper case is covered by the integration tests. macOS/Windows install paths are covered by unit tests and CI, not yet by a real install.
 
-## M2 — Engine: YouTube provider & download jobs
+## M2 — Engine: YouTube provider & download jobs ✅
 
 **Goal:** download a YouTube video from the CLI (EN-9, EN-10, DL-1, DL-3…DL-5).
 
-- [ ] `Provider` trait + `YouTubeProvider`: youtube.com, m./music./www., youtu.be, `/shorts/`, `/watch?v=`; classify playlist / channel / live as unsupported kinds.
-- [ ] URL extraction from arbitrary dropped text (first http(s) URL).
-- [ ] Metadata fetch (`yt-dlp -J`) → typed struct (title, duration, thumbnail, formats).
-- [ ] Job runner: `tokio::process`, explicit args (`--ffmpeg-location`, `--newline`, `--progress-template`, `--no-playlist`, `--no-update`, `--` before URL).
-- [ ] Progress parser → `ProgressEvent { stage, percent, bytes, speed, eta }`, throttled to 10 Hz.
-- [ ] Quality presets → format selectors (best / 1080p / 720p / audio-only); MP4 merge with MKV fallback (DL-4).
-- [ ] File-name sanitizing + collision suffixes (DL-5).
-- [ ] Cancellation: kill process tree, delete `.part` files (DL-6).
-- [ ] Every download calls the updater first (EN-2).
-- [ ] Tests: URL classification table, progress-line parsing fixtures, filename sanitizing per OS.
+- [x] `Provider` trait + `YouTubeProvider`: youtube.com, m./music./www., youtube-nocookie.com, youtu.be, `/shorts/`, `/embed/`, `/live/<id>`, `/watch?v=`; playlist / channel / channel-live / non-video pages classified as unsupported kinds. Video URLs are canonicalised to `watch?v=<id>` (playlist and tracking params dropped).
+- [x] URL extraction from arbitrary dropped text (`text/uri-list`, `text/x-moz-url`, prose, bare `www.`).
+- [x] Metadata (title, duration, thumbnail, live status…) via `--print` in the **same** yt-dlp run as the download — one YouTube extraction per job instead of two.
+- [x] Job runner: `tokio::process`, explicit args (`--ignore-config`, `--ffmpeg-location`, `--newline`, `--progress-template`, `--no-playlist`, `--no-update`, `--` before URL).
+- [x] Progress parser → `Progress { stage, percent, bytes, speed, eta }`, throttled to 10 Hz; stdout and stderr both parsed (post-processing progress is on stderr).
+- [x] Quality presets → format selectors (best / 1080p / 720p / audio-only m4a or mp3); MP4 merge with MKV fallback (`--merge-output-format mp4/mkv`) (DL-4).
+- [x] File-name sanitizing (portable across OSes) + ` (n)` collision suffixes, names reserved atomically (DL-5).
+- [x] Cancellation: kill the process tree, delete the job folder with all partial files (DL-6).
+- [x] Every download calls the updater first (EN-2) — binary paths only come from the update check's lease.
+- [x] Live / upcoming streams refused once info arrives.
+- [x] Tests: URL classification tables, URL extraction, progress-line fixtures captured from real yt-dlp, args, filename sanitizing, collisions; job tests with a fake yt-dlp (events, suffixes, fallbacks, error reporting, live refusal, process-tree kill on cancel, throttling, path-escape refusal); `#[ignore]` e2e test with the real yt-dlp + FFmpeg merging a local HLS stream; `#[ignore]` real YouTube test (`DROPVID_TEST_YOUTUBE_URL`).
+- [x] `dropvid-cli check <text>` and `dropvid-cli download <text> [--quality] [--audio-format] [--mkv] [--out]`, Ctrl+C cancels.
 
 **Done when:** `dropvid-cli download <youtube-url> --quality 720p` prints progress and produces a playable MP4; a playlist URL is refused with a clear message.
+
+> Verified with the real yt-dlp 2026.12.12 + FFmpeg on Linux against a local HLS stream (separate video/audio → merged file with both streams, MP3 extraction, 720p preset, collision suffix, clean output folder). **Not yet verified against YouTube itself**: the development environment blocks youtube.com. Run `DROPVID_TEST_YOUTUBE_URL=<url> cargo test -p dropvid-engine --test e2e -- --ignored` or the CLI on a normal machine to close this out. Playlist refusal is verified.
 
 ## M3 — UI: drop zone & link-intent detection
 

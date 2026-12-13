@@ -21,8 +21,11 @@ crates/dropvid-engine/   Rust lib, no Tauri dependency
   src/tools/             catalog.rs (asset per platform, D1 sources), manifest.rs, store.rs (version dirs, leases, GC)
   src/updater/           mod.rs (Updater: check → install, single-flight, fail-open), github.rs (release client,
                          URL allow-list), checksums.rs, archive.rs (zip / tar.xz / gz extraction)
-  (M2) src/providers/    Provider trait + YouTubeProvider
-  (M2) src/jobs/         queue, yt-dlp process spawning, progress parsing, cancel
+  src/engine.rs          Engine: validate(text) + download(url, options) → JobHandle
+  src/providers/         mod.rs (Provider trait, Registry, URL extraction), youtube.rs (all YouTube URL rules)
+  src/jobs/              mod.rs (job runner, events), options.rs (quality → yt-dlp args), progress.rs (output
+                         parser), output.rs (file names, collisions), process.rs (spawn, kill process tree)
+  tests/                 updater.rs + jobs.rs (mock GitHub + fake yt-dlp), e2e.rs (#[ignore], real tools)
 crates/dropvid-cli/      thin CLI over the engine, for testing without the UI
 app/                     Tauri v2 app
   src/                   SvelteKit UI (SPA, TypeScript, Svelte 5 runes)
@@ -40,7 +43,11 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p dropvid-cli -- engine status       # installed yt-dlp/FFmpeg
 cargo run -p dropvid-cli -- engine update       # check GitHub + install (real network)
+cargo run -p dropvid-cli -- check <url>         # is this link supported?
+cargo run -p dropvid-cli -- download <url> -q 720p --out <dir>
 cargo test -p dropvid-engine --test updater -- --ignored   # real-GitHub install test
+cargo test -p dropvid-engine --test e2e -- --ignored       # real yt-dlp+FFmpeg on a local HLS stream
+DROPVID_TEST_YOUTUBE_URL=<url> cargo test -p dropvid-engine --test e2e -- --ignored  # + real YouTube
 cd app && npm run tauri dev                    # run the app
 cd app && npm run lint && npm run check        # Prettier + svelte-check
 ```
@@ -57,7 +64,9 @@ Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates
 - Only use the managed binaries in the app data dir. Never fall back to yt-dlp/FFmpeg on `PATH`.
 - Only download binaries from the repos in PRD §6.4 (`tools/catalog.rs`), over HTTPS to github.com / *.githubusercontent.com, and **verify SHA-256 before unpacking or making anything executable**. New versions go in a new version dir; never modify or delete a leased one.
 - Release checks use plain github.com URLs (redirect of `releases/latest/download/…`), not the REST API.
-- Spawn yt-dlp with `--no-update` (DropVid owns updates), `--ffmpeg-location <managed>`, `--no-playlist`, and put `--` before the URL. Pass args as a vector — never through a shell.
+- Spawn yt-dlp with `--ignore-config`, `--no-update` (DropVid owns updates), `--ffmpeg-location <managed>`, `--no-playlist`, and put `--` before the URL (`jobs/options.rs`). Pass args as a vector — never through a shell.
+- yt-dlp prints our `[dropvid:*]` marker lines on **both** stdout (download progress, info, file) and stderr (post-processing); parse both.
+- Each job works in its own `.dropvid-*` folder inside the output folder; only the finished file leaves it. Never move a file whose reported path is outside that folder.
 - New sites = a new `Provider` implementation. Don't hard-code YouTube checks outside `providers/youtube.rs`.
 
 ### Rust style
@@ -73,6 +82,7 @@ Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates
 ### Testing
 - Engine logic is unit-tested with fixtures: URL classification tables, yt-dlp progress-line samples, version comparison, checksum failure paths. Mock GitHub with a local HTTP server — tests must not hit the real network.
 - Real-network/real-download tests are `#[ignore]` and run manually.
+- Process-liveness checks in tests must treat zombies (`ps` stat `Z`) as dead: in containers PID 1 may not reap orphans.
 
 ### Privacy & scope
 - No telemetry. Network calls are limited to GitHub (updates) and the video site (download).

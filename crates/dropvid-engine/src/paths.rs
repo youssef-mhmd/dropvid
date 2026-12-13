@@ -62,6 +62,11 @@ impl Paths {
         self.bin_dir().join(".staging")
     }
 
+    /// yt-dlp's cache (YouTube signature data), kept inside DropVid's data dir.
+    pub fn ytdlp_cache_dir(&self) -> PathBuf {
+        self.data_dir.join("cache").join("yt-dlp")
+    }
+
     pub fn log_dir(&self) -> PathBuf {
         self.data_dir.join("logs")
     }
@@ -78,6 +83,16 @@ impl Paths {
         }
         Ok(())
     }
+}
+
+/// The user's Downloads folder, or their home directory if there isn't one (PRD §6.5).
+pub fn default_download_dir() -> Option<PathBuf> {
+    let dirs = directories::UserDirs::new()?;
+    Some(
+        dirs.download_dir()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| dirs.home_dir().to_path_buf()),
+    )
 }
 
 #[cfg(test)]

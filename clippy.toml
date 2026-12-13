@@ -1,3 +1,4 @@
-# Tests may unwrap/expect freely; production code may not (CLAUDE.md, NF-3).
+# Tests may unwrap/expect/panic freely; production code may not (CLAUDE.md, NF-3).
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+allow-panic-in-tests = true

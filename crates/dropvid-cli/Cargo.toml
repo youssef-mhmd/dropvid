@@ -16,7 +16,7 @@ dropvid-engine.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 tracing.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "signal"] }
 serde_json.workspace = true
 
 [lints]

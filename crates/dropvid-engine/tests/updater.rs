@@ -3,154 +3,19 @@
 // Test code may unwrap/panic freely (CLAUDE.md); clippy.toml only covers `#[test]` fns.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::io::Write;
+mod common;
+
 use std::sync::{Arc, Mutex};
 
-use dropvid_engine::platform::{Arch, Os, Platform};
+use common::*;
 use dropvid_engine::tools::ToolId;
 use dropvid_engine::updater::{ReleaseClient, ToolOutcome, UpdateEvent, Updater};
 use dropvid_engine::{Error, Paths};
-use sha2::{Digest, Sha256};
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
-
-const LINUX: Platform = Platform::new(Os::Linux, Arch::X86_64);
-const YTDLP_REPO: &str = "yt-dlp/yt-dlp";
-const YTDLP_SUMS: &str = "SHA2-256SUMS";
-const YTDLP_ASSET: &str = "yt-dlp_linux";
-const FF_REPO: &str = "yt-dlp/FFmpeg-Builds";
-const FF_SUMS: &str = "checksums.sha256";
-const FF_ASSET: &str = "ffmpeg-master-latest-linux64-gpl.tar.xz";
-
-fn sha256(data: &[u8]) -> String {
-    hex::encode(Sha256::digest(data))
-}
-
-fn fake_ytdlp(version: &str) -> Vec<u8> {
-    format!("#!/bin/sh\necho {version}\n").into_bytes()
-}
-
-fn fake_ffmpeg_tar_xz(version: &str) -> Vec<u8> {
-    let ffmpeg = format!("#!/bin/sh\necho 'ffmpeg version {version} Copyright (c) 2000-2026'\n");
-    let entries: [(&str, &[u8]); 3] = [
-        (
-            "ffmpeg-master-latest-linux64-gpl/bin/ffmpeg",
-            ffmpeg.as_bytes(),
-        ),
-        (
-            "ffmpeg-master-latest-linux64-gpl/bin/ffprobe",
-            b"#!/bin/sh\n",
-        ),
-        ("ffmpeg-master-latest-linux64-gpl/LICENSE.txt", b"GPL"),
-    ];
-    let mut tar = tar::Builder::new(Vec::new());
-    for (p, data) in entries {
-        let mut h = tar::Header::new_gnu();
-        h.set_size(data.len() as u64);
-        h.set_mode(0o644);
-        h.set_cksum();
-        tar.append_data(&mut h, p, data).unwrap();
-    }
-    let mut xz =
-        lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
-    xz.write_all(&tar.into_inner().unwrap()).unwrap();
-    xz.finish().unwrap()
-}
-
-/// A mock github.com serving one release per repo.
-struct Upstream {
-    server: MockServer,
-}
-
-impl Upstream {
-    async fn start() -> Self {
-        Self {
-            server: MockServer::start().await,
-        }
-    }
-
-    fn client(&self) -> ReleaseClient {
-        ReleaseClient::with_base_url(self.server.uri().parse().unwrap()).unwrap()
-    }
-
-    /// Publishes a release. `listed_sha` overrides the checksum written in the sums file.
-    async fn release(
-        &self,
-        repo: &str,
-        tag: &str,
-        sums_file: &str,
-        asset: &str,
-        bytes: Vec<u8>,
-        listed_sha: Option<String>,
-    ) {
-        let sha = listed_sha.unwrap_or_else(|| sha256(&bytes));
-        let base = self.server.uri();
-        Mock::given(method("GET"))
-            .and(path(format!(
-                "/{repo}/releases/latest/download/{sums_file}"
-            )))
-            .respond_with(ResponseTemplate::new(302).insert_header(
-                "Location",
-                format!("{base}/{repo}/releases/download/{tag}/{sums_file}"),
-            ))
-            .mount(&self.server)
-            .await;
-        Mock::given(method("GET"))
-            .and(path(format!("/{repo}/releases/download/{tag}/{sums_file}")))
-            .respond_with(ResponseTemplate::new(200).set_body_string(format!(
-                "{}  something-else\n{sha}  {asset}\n",
-                "0".repeat(64)
-            )))
-            .mount(&self.server)
-            .await;
-        Mock::given(method("GET"))
-            .and(path(format!("/{repo}/releases/download/{tag}/{asset}")))
-            .respond_with(ResponseTemplate::new(200).set_body_bytes(bytes))
-            .mount(&self.server)
-            .await;
-    }
-
-    async fn ytdlp(&self, tag: &str) {
-        self.release(
-            YTDLP_REPO,
-            tag,
-            YTDLP_SUMS,
-            YTDLP_ASSET,
-            fake_ytdlp(tag),
-            None,
-        )
-        .await;
-    }
-
-    async fn ffmpeg(&self, build: &str) {
-        self.release(
-            FF_REPO,
-            "latest",
-            FF_SUMS,
-            FF_ASSET,
-            fake_ffmpeg_tar_xz(build),
-            None,
-        )
-        .await;
-    }
-
-    async fn reset(&self) {
-        self.server.reset().await;
-    }
-}
+use wiremock::{Mock, ResponseTemplate};
 
 fn updater(tmp: &tempfile::TempDir, client: ReleaseClient) -> Updater {
     Updater::with(Paths::under(tmp.path()), LINUX, client).unwrap()
-}
-
-/// A loopback URL nothing listens on.
-fn dead_client() -> ReleaseClient {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    ReleaseClient::with_base_url(format!("http://127.0.0.1:{port}/").parse().unwrap()).unwrap()
 }
 
 fn ytdlp_dir(u: &Updater) -> std::path::PathBuf {

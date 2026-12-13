@@ -1,0 +1,302 @@
+//! Which links DropVid can download (PRD EN-10, UI-4, UI-5).
+//!
+//! The engine is the source of truth for "is this supported" — the UI only guesses
+//! intent from drag types (CLAUDE.md). Adding a site means adding a [`Provider`].
+
+mod youtube;
+
+use std::fmt;
+use std::sync::Arc;
+
+use serde::Serialize;
+use url::Url;
+
+pub use youtube::YouTubeProvider;
+
+/// What a URL points at, as far as the provider can tell from the URL alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaKind {
+    Video,
+    Playlist,
+    Channel,
+    Live,
+    /// On a supported site, but not a video (home page, search, settings…).
+    NotAVideo,
+}
+
+impl fmt::Display for MediaKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            MediaKind::Video => "video",
+            MediaKind::Playlist => "playlist",
+            MediaKind::Channel => "channel",
+            MediaKind::Live => "live stream",
+            MediaKind::NotAVideo => "page that isn't a video",
+        })
+    }
+}
+
+/// A provider's verdict on one URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Classified {
+    pub kind: MediaKind,
+    /// For [`MediaKind::Video`]: the URL to hand to yt-dlp, stripped of playlist
+    /// and tracking parameters.
+    pub canonical: Option<Url>,
+}
+
+/// A site DropVid can download from.
+pub trait Provider: Send + Sync + 'static {
+    /// Stable id, e.g. `"youtube"`.
+    fn id(&self) -> &'static str;
+    /// Name shown to users, e.g. `"YouTube"`.
+    fn display_name(&self) -> &'static str;
+    /// True if `url` belongs to this site (host check only).
+    fn matches(&self, url: &Url) -> bool;
+    /// What kind of page `url` is. Only called when [`Provider::matches`] is true.
+    fn classify(&self, url: &Url) -> Classified;
+    /// Extra yt-dlp arguments for this site (before `--`).
+    fn ytdlp_args(&self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// A link that a provider accepted as a single video. Only [`Registry::validate`]
+/// creates these, so holding one means the URL was checked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SupportedUrl {
+    provider: &'static str,
+    provider_name: &'static str,
+    url: Url,
+}
+
+impl SupportedUrl {
+    pub fn provider(&self) -> &'static str {
+        self.provider
+    }
+    pub fn provider_name(&self) -> &'static str {
+        self.provider_name
+    }
+    /// Canonical URL passed to yt-dlp.
+    pub fn url(&self) -> &Url {
+        &self.url
+    }
+}
+
+/// Result of checking dropped or pasted text (PRD UI-5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum Validation {
+    Supported(SupportedUrl),
+    /// A link, but to a site no provider handles.
+    UnsupportedSite {
+        host: String,
+    },
+    /// A supported site, but not a single video.
+    UnsupportedKind {
+        provider_name: &'static str,
+        kind: MediaKind,
+    },
+    /// No http(s) link in the text.
+    NotALink,
+}
+
+impl Validation {
+    /// One-line message for the UI and CLI.
+    pub fn message(&self) -> String {
+        match self {
+            Validation::Supported(s) => format!("{} video", s.provider_name),
+            Validation::UnsupportedSite { host } => format!("{host} isn't supported yet"),
+            Validation::UnsupportedKind {
+                provider_name,
+                kind: MediaKind::NotAVideo,
+            } => format!("That {provider_name} link isn't a video"),
+            Validation::UnsupportedKind {
+                provider_name,
+                kind,
+            } => format!("{provider_name} {kind}s aren't supported yet — drop a single video"),
+            Validation::NotALink => "That's not a link".to_owned(),
+        }
+    }
+}
+
+/// The providers DropVid knows about.
+#[derive(Clone)]
+pub struct Registry {
+    providers: Vec<Arc<dyn Provider>>,
+}
+
+impl Default for Registry {
+    /// v1: YouTube only.
+    fn default() -> Self {
+        Self::new(vec![Arc::new(YouTubeProvider)])
+    }
+}
+
+impl fmt::Debug for Registry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list()
+            .entries(self.providers.iter().map(|p| p.id()))
+            .finish()
+    }
+}
+
+impl Registry {
+    pub fn new(providers: Vec<Arc<dyn Provider>>) -> Self {
+        Self { providers }
+    }
+
+    pub fn provider(&self, id: &str) -> Option<&dyn Provider> {
+        self.providers
+            .iter()
+            .find(|p| p.id() == id)
+            .map(|p| p.as_ref())
+    }
+
+    /// Checks dropped or pasted text: finds the first link and asks the providers.
+    pub fn validate(&self, text: &str) -> Validation {
+        let Some(url) = extract_url(text) else {
+            return Validation::NotALink;
+        };
+        let Some(provider) = self.providers.iter().find(|p| p.matches(&url)) else {
+            return Validation::UnsupportedSite {
+                host: url.host_str().unwrap_or_default().to_owned(),
+            };
+        };
+        match provider.classify(&url) {
+            Classified {
+                kind: MediaKind::Video,
+                canonical: Some(canonical),
+            } => Validation::Supported(SupportedUrl {
+                provider: provider.id(),
+                provider_name: provider.display_name(),
+                url: canonical,
+            }),
+            Classified { kind, .. } => Validation::UnsupportedKind {
+                provider_name: provider.display_name(),
+                kind: if kind == MediaKind::Video {
+                    MediaKind::NotAVideo
+                } else {
+                    kind
+                },
+            },
+        }
+    }
+}
+
+/// First `http(s)://` link in `text`; also accepts a bare `www.` host.
+///
+/// Handles what drags and pastes deliver: `text/uri-list` (one URL per line, `#`
+/// comments), `text/x-moz-url` (URL then title), or prose containing a link.
+pub fn extract_url(text: &str) -> Option<Url> {
+    const TRIM: &[char] = &[
+        '<', '>', '(', ')', '[', ']', '{', '}', '"', '\'', ',', '.', ';', '!', '?', '`',
+    ];
+    text.lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .flat_map(str::split_whitespace)
+        .find_map(|token| {
+            let token = token.trim_matches(TRIM);
+            let lower = token.to_ascii_lowercase();
+            let start = lower.find("https://").or_else(|| lower.find("http://"));
+            let candidate = match start {
+                Some(i) => token.get(i..)?.to_owned(),
+                None if lower.starts_with("www.") => format!("https://{token}"),
+                None => return None,
+            };
+            let url = Url::parse(&candidate).ok()?;
+            (matches!(url.scheme(), "http" | "https")
+                && url.host_str().is_some_and(|h| h.contains('.')))
+            .then_some(url)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_urls_from_drop_payloads() {
+        let cases = [
+            (
+                "https://youtu.be/dQw4w9WgXcQ",
+                Some("https://youtu.be/dQw4w9WgXcQ"),
+            ),
+            (
+                "# from browser\r\nhttps://www.youtube.com/watch?v=dQw4w9WgXcQ\r\n",
+                Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+            ),
+            (
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ\nRick Astley - Never Gonna Give You Up",
+                Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+            ),
+            (
+                "check this out (https://youtu.be/dQw4w9WgXcQ).",
+                Some("https://youtu.be/dQw4w9WgXcQ"),
+            ),
+            ("<https://youtu.be/abc>", Some("https://youtu.be/abc")),
+            (
+                "www.youtube.com/watch?v=x",
+                Some("https://www.youtube.com/watch?v=x"),
+            ),
+            ("HTTPS://YOUTU.BE/X", Some("https://youtu.be/X")),
+            (
+                "first http://a.com then https://b.com",
+                Some("http://a.com/"),
+            ),
+            ("just some words", None),
+            ("", None),
+            ("file:///home/me/video.mp4", None),
+            ("ftp://example.com/x", None),
+            ("javascript:alert(1)", None),
+            ("http://localhost", None),
+        ];
+        for (text, want) in cases {
+            assert_eq!(
+                extract_url(text).map(String::from).as_deref(),
+                want,
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn validates_through_registry() {
+        let r = Registry::default();
+        assert!(matches!(
+            r.validate("https://youtu.be/dQw4w9WgXcQ"),
+            Validation::Supported(s) if s.provider() == "youtube"
+                && s.url().as_str() == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        ));
+        assert_eq!(
+            r.validate("https://vimeo.com/123"),
+            Validation::UnsupportedSite {
+                host: "vimeo.com".into()
+            }
+        );
+        assert_eq!(
+            r.validate("https://www.youtube.com/playlist?list=PL123"),
+            Validation::UnsupportedKind {
+                provider_name: "YouTube",
+                kind: MediaKind::Playlist
+            }
+        );
+        assert_eq!(r.validate("hello"), Validation::NotALink);
+    }
+
+    #[test]
+    fn messages_are_human() {
+        let r = Registry::default();
+        assert_eq!(r.validate("hello").message(), "That's not a link");
+        assert_eq!(
+            r.validate("https://www.youtube.com/playlist?list=PL1")
+                .message(),
+            "YouTube playlists aren't supported yet — drop a single video"
+        );
+        assert_eq!(
+            r.validate("https://www.youtube.com/").message(),
+            "That YouTube link isn't a video"
+        );
+    }
+}

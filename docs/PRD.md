@@ -81,10 +81,10 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 |----|-------------|
 | DL-1 | On a valid link, the engine runs the update check (§6.3), then fetches metadata (title, duration, thumbnail, available formats) and shows a preview card. |
 | DL-2 | Download starts automatically with the saved default quality; the user can change quality on the card before it starts (configurable "auto-start" setting, default on). |
-| DL-3 | Progress reports: percent, downloaded/total bytes, speed, ETA, and stage (`checking-updates`, `fetching-info`, `downloading-video`, `downloading-audio`, `merging`, `done`). Updates at most 10×/s to the UI. |
+| DL-3 | Progress reports: percent, downloaded/total bytes, speed, ETA, and stage (`checking_updates`, `fetching_info`, `downloading_video`, `downloading_audio`, `downloading` (single combined file), `merging`, `converting` (audio extraction), `processing` (other FFmpeg fix-ups)), then a terminal `done` / `failed` / `cancelled`. Updates at most 10×/s to the UI. |
 | DL-4 | Separate video/audio streams are merged with the managed FFmpeg into MP4 (H.264/AAC where available) or MKV when MP4 isn't possible without re-encoding. Audio-only outputs M4A (or MP3 via FFmpeg if chosen). |
-| DL-5 | Output file names come from the video title, sanitized for the OS; collisions get ` (1)`, ` (2)`… suffixes. |
-| DL-6 | Queue: up to N concurrent downloads (default 2, configurable 1–4); the rest wait. Each item can be cancelled; cancelling kills the child processes and removes partial files. |
+| DL-5 | Output file names come from the video title, sanitized so they're valid on Windows, macOS and Linux; collisions get ` (1)`, ` (2)`… suffixes. Each job downloads into its own hidden `.dropvid-*` folder inside the output folder; only the finished file is moved out. |
+| DL-6 | Queue: up to N concurrent downloads (default 2, configurable 1–4); the rest wait. Each item can be cancelled; cancelling kills yt-dlp and the FFmpeg processes it started (Unix: process group; Windows: `taskkill /T`) and deletes the job's folder with all partial files. |
 | DL-7 | Errors from yt-dlp are mapped to plain messages (e.g. "Video is private", "Video unavailable in your region", "Network error — retry?"), with the raw log available behind a "Details" toggle. |
 | DL-8 | Finished items offer "Open file" and "Show in folder". |
 
@@ -102,7 +102,7 @@ The engine is a Rust library crate (`dropvid-engine`) that the app calls. It own
 | EN-6 | Concurrent downloads share one update check: if a check/update is in progress, other downloads wait for it and reuse its result. Updates install side-by-side in a new version dir; a running job holds a lease on the version it started with, and old versions are deleted only when no lease holds them. |
 | EN-7 | First launch runs the install automatically with a visible progress screen. |
 | EN-8 | Settings show installed versions of yt-dlp and FFmpeg and a "Check now" button. |
-| EN-9 | The engine spawns yt-dlp with explicit arguments (`--ffmpeg-location` pointing at the managed FFmpeg, `--newline`, a machine-readable `--progress-template`, `--no-playlist`, `--no-update`) and parses its output line by line. yt-dlp's own self-updater is disabled so DropVid is the only thing that updates it. |
+| EN-9 | The engine spawns yt-dlp with explicit arguments (`--ignore-config`, `--no-update`, `--no-playlist`, `--ffmpeg-location` pointing at the managed FFmpeg, `--newline`, `--print` for video info and the final path, `--progress-template` for download and post-processing progress, `--` before the URL) and parses its stdout **and stderr** line by line (yt-dlp prints post-processing progress on stderr). yt-dlp's own self-updater is disabled so DropVid is the only thing that updates it. Live and upcoming streams are refused as soon as the video info arrives. |
 | EN-10 | The site check is a pluggable `Provider` trait (`matches(url)`, `classify(url) -> {Video, Playlist, Channel, Live, …}`, `ytdlp_args(...)`). v1 ships only `YouTubeProvider` (youtube.com, www/m/music subdomains, youtu.be, /shorts/). Adding a site = adding a provider. |
 
 ### 6.4 Update sources

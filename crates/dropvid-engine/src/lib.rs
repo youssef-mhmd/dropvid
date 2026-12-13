@@ -6,16 +6,21 @@
 //!
 //! - [`tools`]   — tool catalog (which asset per platform), `manifest.json`, version dirs, leases
 //! - [`updater`] — release check, download, SHA-256 verify, install, single-flight (PRD §6.3)
-//! - `providers` — `Provider` trait and `YouTubeProvider` (M2)
-//! - `jobs`      — yt-dlp process spawning, progress parsing, cancellation (M2)
+//! - [`providers`] — which links are supported (`Provider`, `YouTubeProvider`)
+//! - [`jobs`]    — running yt-dlp: progress, cancellation, output files
+//! - [`Engine`]  — the front door tying these together
 
+mod engine;
 pub mod error;
+pub mod jobs;
 pub mod logging;
 pub mod paths;
 pub mod platform;
+pub mod providers;
 pub mod tools;
 pub mod updater;
 
+pub use engine::Engine;
 pub use error::{Error, Result};
 pub use paths::Paths;
 pub use platform::Platform;
