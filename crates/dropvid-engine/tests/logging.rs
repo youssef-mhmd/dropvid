@@ -17,7 +17,10 @@ fn writes_rotating_log_file() {
         .collect();
     assert_eq!(files.len(), 1, "expected one log file, got {files:?}");
     let name = files[0].file_name().unwrap().to_string_lossy().into_owned();
-    assert!(name.starts_with(LOG_FILE_PREFIX) && name.ends_with(".log"), "{name}");
+    assert!(
+        name.starts_with(LOG_FILE_PREFIX) && name.ends_with(".log"),
+        "{name}"
+    );
     let contents = std::fs::read_to_string(&files[0]).unwrap();
     assert!(contents.contains("hello from test"), "{contents}");
 
