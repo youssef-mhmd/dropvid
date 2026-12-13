@@ -1,6 +1,9 @@
 <script lang="ts">
+  import "@fontsource-variable/geist";
+  import "@fontsource-variable/geist-mono";
   import { onDestroy, onMount } from "svelte";
   import ChoicePicker from "$lib/ChoicePicker.svelte";
+  import CollectionBrowser from "$lib/CollectionBrowser.svelte";
   import DownloadCard from "$lib/DownloadCard.svelte";
   import DragInspector from "$lib/DragInspector.svelte";
   import DropZone from "$lib/DropZone.svelte";
@@ -42,6 +45,8 @@
     updateSettings,
     type AppInfo,
     type Choice,
+    type CollectionLink,
+    type StartChoice,
     type DownloadEvent,
     type FolderKind,
     type Settings,
@@ -61,7 +66,11 @@
   let mode = $state<"checking" | "setup" | "ready">("checking");
   let setupError = $state<string | null>(null);
   let settings = $state<SettingsView | null>(null);
-  let view = $state<"downloads" | "settings">("downloads");
+  let view = $state<"downloads" | "settings" | "browse">("downloads");
+  /** The playlist or channel being browsed (DL-9, DL-10). */
+  let browsing = $state<{ link: CollectionLink; title: string | null } | null>(
+    null,
+  );
   let filter = $state<Filter>("all");
   let checking = $state(false);
   let checkMessage = $state("");
@@ -96,6 +105,8 @@
       : (settings?.effective_download_dir ?? null),
   );
   const folderName = $derived(folderPath ? fileName(folderPath) : "Downloads");
+  /** Links already in the list, marked in the playlist/channel browser. */
+  const added = $derived(new Set(items.map((i) => i.url)));
   const unlisten: (() => void)[] = [];
 
   const TITLES: Record<Filter, string> = {
@@ -204,8 +215,15 @@
     });
   }
 
-  /** Queues a download; `choice` overrides the saved defaults. */
-  async function start(url: string, choice?: Choice) {
+  /**
+   * Queues a download; `choice` overrides the saved defaults. Resolves to
+   * whether it was queued.
+   */
+  async function start(
+    url: string,
+    choice?: StartChoice,
+    quiet = false,
+  ): Promise<boolean> {
     errorText = null;
     try {
       const started = await startDownload(url, choice);
@@ -216,11 +234,27 @@
       );
       items = next.items;
       backlog = next.backlog;
-      announce = "Download started";
+      if (!quiet) announce = "Download started";
+      return true;
     } catch (err) {
       errorText = String(err);
       announce = errorText;
+      return false;
     }
+  }
+
+  /** Videos picked in a playlist or channel, queued in list order. */
+  async function startMany(urls: string[], choice: StartChoice) {
+    let ok = 0;
+    for (const url of urls) if (await start(url, choice, true)) ok++;
+    if (filter === "done" || filter === "failed") filter = "all";
+    announce = `Added ${ok} ${ok === 1 ? "video" : "videos"} to Downloads`;
+    return ok;
+  }
+
+  function oncollection(link: CollectionLink) {
+    browsing = { link, title: null };
+    view = "browse";
   }
 
   function onlink(link: SupportedLink) {
@@ -255,15 +289,19 @@
   <div class="body">
     {#if ready}
       <Sidebar
-        page={view === "settings" ? "settings" : filter}
+        page={view === "downloads" ? filter : view}
         counts={tally}
         {foot}
         version={info?.app ?? null}
+        browse={browsing
+          ? { kind: browsing.link.kind, title: browsing.title }
+          : null}
         onfilter={(f) => {
           filter = f;
           view = "downloads";
         }}
         onsettings={() => (view = "settings")}
+        onbrowse={() => (view = "browse")}
       />
     {/if}
 
@@ -288,7 +326,7 @@
           onopenlogs={() => report(openLogs())}
           onclose={() => (view = "downloads")}
         />
-      {:else if mode === "ready"}
+      {:else if mode === "ready" && view === "downloads"}
         <div class="page" class:hero={items.length === 0}>
           <header class="page-head">
             <div class="heading">
@@ -320,6 +358,7 @@
 
           <DropZone
             {onlink}
+            {oncollection}
             compact={items.length > 0}
             pasteKey={os === "macos" ? "⌘V" : "Ctrl+V"}
           />
@@ -374,8 +413,29 @@
             </section>
           {/if}
         </div>
-      {:else}
+      {:else if mode !== "ready"}
         <div class="loading" aria-busy="true"></div>
+      {/if}
+
+      <!-- Kept alive while browsing, so pages and picks survive a look at Downloads. -->
+      {#if mode === "ready" && browsing && settings}
+        <div class="browse-host" class:shown={view === "browse"}>
+          {#key browsing.link.url}
+            <CollectionBrowser
+              link={browsing.link}
+              defaults={choiceOf(settings)}
+              {added}
+              ondownload={startMany}
+              oninfo={(i) => {
+                if (browsing) browsing = { ...browsing, title: i.title };
+              }}
+              onclose={() => {
+                browsing = null;
+                view = "downloads";
+              }}
+            />
+          {/key}
+        </div>
       {/if}
     </main>
   </div>
@@ -393,15 +453,22 @@
    */
   :global(:root) {
     color-scheme: light dark;
+    /* Geist (OFL, bundled: no font requests at runtime), then the system font. */
     font-family:
-      -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI",
-      system-ui, "Noto Sans", Helvetica, Arial, sans-serif;
+      "Geist Variable",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI Variable Text",
+      "Segoe UI",
+      system-ui,
+      sans-serif;
     font-size: 100%;
     line-height: 1.45;
+    font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
     --font-mono:
-      ui-monospace, "Cascadia Mono", SFMono-Regular, "SF Mono", Menlo, Consolas,
-      "Liberation Mono", monospace;
+      "Geist Mono Variable", ui-monospace, "Cascadia Mono", SFMono-Regular,
+      Menlo, Consolas, monospace;
 
     /* Window chrome (title bar, sidebar), page, and cards on the page. */
     --chrome: #ebecef;
@@ -553,6 +620,14 @@
   }
   .loading {
     flex: 1;
+  }
+  .browse-host {
+    display: none;
+    flex: 1;
+    min-height: 0;
+  }
+  .browse-host.shown {
+    display: flex;
   }
   .setup-page {
     display: flex;

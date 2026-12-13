@@ -7,6 +7,7 @@
   import Icon from "./Icon.svelte";
   import type { Icon as IconName } from "./drag/dropzone";
   import type { Filter } from "./downloads";
+  import type { CollectionKind } from "./engine";
   import type { Footer } from "./engineStatus";
 
   let {
@@ -14,16 +15,21 @@
     counts,
     foot,
     version,
+    browse = null,
     onfilter,
     onsettings,
+    onbrowse,
   }: {
-    /** The filter on show, or "settings". */
-    page: Filter | "settings";
+    /** The filter on show, "settings", or "browse". */
+    page: Filter | "settings" | "browse";
     counts: Record<Filter, number>;
     foot: Footer;
     version: string | null;
+    /** The playlist or channel being browsed (DL-9, DL-10). */
+    browse?: { kind: CollectionKind; title: string | null } | null;
     onfilter: (f: Filter) => void;
     onsettings: () => void;
+    onbrowse?: () => void;
   } = $props();
 
   const VIEWS: { value: Filter; label: string; icon: IconName }[] = [
@@ -53,6 +59,24 @@
       </li>
     {/each}
   </ul>
+
+  {#if browse}
+    <p class="section">Browsing</p>
+    <button
+      class="nav"
+      class:on={page === "browse"}
+      aria-current={page === "browse" ? "page" : undefined}
+      onclick={() => onbrowse?.()}
+    >
+      <Icon
+        name={browse.kind === "channel" ? "channel" : "playlist"}
+        size={18}
+      />
+      <span class="label">
+        {browse.title ?? (browse.kind === "channel" ? "Channel" : "Playlist")}
+      </span>
+    </button>
+  {/if}
 
   <div class="bottom">
     <button
@@ -92,6 +116,15 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .section {
+    margin: 18px 0 6px;
+    padding: 0 12px;
+    color: var(--text-2);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
   .bottom {
     display: flex;

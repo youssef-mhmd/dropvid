@@ -3,8 +3,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::jobs::{self, DownloadOptions, JobHandle, JobId, JobSpec, Queue};
-use crate::providers::{Registry, SupportedUrl, Validation};
+use crate::collections::{self, ListRequest, Listed};
+use crate::jobs::{self, DownloadOptions, Failure, JobHandle, JobId, JobSpec, Queue};
+use crate::providers::{ChannelTab, Registry, SupportedCollection, SupportedUrl, Validation};
 use crate::updater::{EngineStatus, EventSink, UpdateReport, Updater};
 use crate::{Paths, Result};
 
@@ -49,7 +50,7 @@ impl Engine {
         &self.updater
     }
 
-    /// How many downloads may run at once (1–4, default 2; DL-6). Takes effect
+    /// How many downloads may run at once (1–5; the app keeps it at 5, DL-6). Takes effect
     /// immediately: raising it starts waiting jobs, lowering it lets running ones finish.
     pub fn set_max_concurrent(&self, n: usize) {
         self.queue.set_limit(n);
@@ -92,5 +93,37 @@ impl Engine {
             cache_dir: self.paths.ytdlp_cache_dir(),
         };
         jobs::spawn(Arc::clone(&self.updater), Arc::clone(&self.queue), spec)
+    }
+
+    /// One page of a playlist or channel (`tab`; default: the link's tab, else
+    /// Videos): `count` entries from the 1-based `start` (DL-9, DL-10). Checks for
+    /// engine updates first, like a download; doesn't take a download slot.
+    pub async fn list(
+        &self,
+        collection: &SupportedCollection,
+        tab: Option<ChannelTab>,
+        start: usize,
+        count: usize,
+    ) -> std::result::Result<Listed, Failure> {
+        let url = self.registry.listing_url(collection, tab);
+        let provider_args = self
+            .registry
+            .provider(collection.provider())
+            .map(|p| p.ytdlp_args())
+            .unwrap_or_default();
+        let cache_dir = self.paths.ytdlp_cache_dir();
+        collections::list(
+            &self.updater,
+            &self.registry,
+            ListRequest {
+                kind: collection.kind(),
+                url: &url,
+                provider_args: &provider_args,
+                cache_dir: &cache_dir,
+                start,
+                count,
+            },
+        )
+        .await
     }
 }

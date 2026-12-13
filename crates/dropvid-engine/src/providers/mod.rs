@@ -8,7 +8,7 @@ mod youtube;
 use std::fmt;
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 pub use youtube::YouTubeProvider;
@@ -37,13 +37,44 @@ impl fmt::Display for MediaKind {
     }
 }
 
+/// Lists of videos DropVid can browse (PRD DL-9, DL-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CollectionKind {
+    Playlist,
+    Channel,
+}
+
+impl fmt::Display for CollectionKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            CollectionKind::Playlist => "playlist",
+            CollectionKind::Channel => "channel",
+        })
+    }
+}
+
+/// Which list of a channel to browse (DL-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChannelTab {
+    #[default]
+    Videos,
+    Shorts,
+    /// Past live streams.
+    Streams,
+}
+
 /// A provider's verdict on one URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Classified {
     pub kind: MediaKind,
-    /// For [`MediaKind::Video`]: the URL to hand to yt-dlp, stripped of playlist
-    /// and tracking parameters.
+    /// The URL to hand to yt-dlp. For [`MediaKind::Video`], stripped of playlist
+    /// and tracking parameters; for playlists, the playlist page; for channels,
+    /// the channel's home without a tab.
     pub canonical: Option<Url>,
+    /// For channels: the tab the link pointed at, if any.
+    pub tab: Option<ChannelTab>,
 }
 
 /// A site DropVid can download from.
@@ -59,6 +90,11 @@ pub trait Provider: Send + Sync + 'static {
     /// Extra yt-dlp arguments for this site (before `--`).
     fn ytdlp_args(&self) -> Vec<String> {
         Vec::new()
+    }
+    /// The page that lists a channel's `tab`, from the canonical channel URL.
+    fn channel_tab_url(&self, channel: &Url, tab: ChannelTab) -> Url {
+        let _ = tab;
+        channel.clone()
     }
 }
 
@@ -84,16 +120,49 @@ impl SupportedUrl {
     }
 }
 
+/// A link that a provider accepted as a playlist or channel. Only
+/// [`Registry::validate`] creates these.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SupportedCollection {
+    provider: &'static str,
+    provider_name: &'static str,
+    kind: CollectionKind,
+    url: Url,
+    /// For channels: the tab the link pointed at.
+    tab: Option<ChannelTab>,
+}
+
+impl SupportedCollection {
+    pub fn provider(&self) -> &'static str {
+        self.provider
+    }
+    pub fn provider_name(&self) -> &'static str {
+        self.provider_name
+    }
+    pub fn kind(&self) -> CollectionKind {
+        self.kind
+    }
+    /// Canonical playlist page, or the channel's home.
+    pub fn url(&self) -> &Url {
+        &self.url
+    }
+    pub fn tab(&self) -> Option<ChannelTab> {
+        self.tab
+    }
+}
+
 /// Result of checking dropped or pasted text (PRD UI-5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Validation {
     Supported(SupportedUrl),
+    /// A playlist or channel to browse (DL-9, DL-10).
+    Collection(SupportedCollection),
     /// A link, but to a site no provider handles.
     UnsupportedSite {
         host: String,
     },
-    /// A supported site, but not a single video.
+    /// A supported site, but nothing DropVid can download (live stream, home page…).
     UnsupportedKind {
         provider_name: &'static str,
         kind: MediaKind,
@@ -107,6 +176,7 @@ impl Validation {
     pub fn message(&self) -> String {
         match self {
             Validation::Supported(s) => format!("{} video", s.provider_name),
+            Validation::Collection(c) => format!("{} {}", c.provider_name, c.kind),
             Validation::UnsupportedSite { host } => format!("{host} isn't supported yet"),
             Validation::UnsupportedKind {
                 provider_name,
@@ -115,7 +185,7 @@ impl Validation {
             Validation::UnsupportedKind {
                 provider_name,
                 kind,
-            } => format!("{provider_name} {kind}s aren't supported yet — drop a single video"),
+            } => format!("{provider_name} {kind}s aren't supported yet"),
             Validation::NotALink => "That's not a link".to_owned(),
         }
     }
@@ -164,23 +234,47 @@ impl Registry {
                 host: url.host_str().unwrap_or_default().to_owned(),
             };
         };
-        match provider.classify(&url) {
-            Classified {
-                kind: MediaKind::Video,
-                canonical: Some(canonical),
-            } => Validation::Supported(SupportedUrl {
+        let classified = provider.classify(&url);
+        let collection = |kind, url| {
+            Validation::Collection(SupportedCollection {
                 provider: provider.id(),
                 provider_name: provider.display_name(),
-                url: canonical,
-            }),
-            Classified { kind, .. } => Validation::UnsupportedKind {
+                kind,
+                url,
+                tab: classified.tab,
+            })
+        };
+        match (classified.kind, classified.canonical.clone()) {
+            (MediaKind::Video, Some(url)) => Validation::Supported(SupportedUrl {
+                provider: provider.id(),
                 provider_name: provider.display_name(),
-                kind: if kind == MediaKind::Video {
-                    MediaKind::NotAVideo
-                } else {
-                    kind
-                },
+                url,
+            }),
+            (MediaKind::Playlist, Some(url)) => collection(CollectionKind::Playlist, url),
+            (MediaKind::Channel, Some(url)) => collection(CollectionKind::Channel, url),
+            (MediaKind::Live, _) => Validation::UnsupportedKind {
+                provider_name: provider.display_name(),
+                kind: MediaKind::Live,
             },
+            _ => Validation::UnsupportedKind {
+                provider_name: provider.display_name(),
+                kind: MediaKind::NotAVideo,
+            },
+        }
+    }
+
+    /// The page yt-dlp lists for `collection`: the playlist itself, or the
+    /// channel's `tab` (default: the tab the link pointed at, else Videos).
+    pub fn listing_url(&self, collection: &SupportedCollection, tab: Option<ChannelTab>) -> Url {
+        match collection.kind {
+            CollectionKind::Playlist => collection.url.clone(),
+            CollectionKind::Channel => {
+                let tab = tab.or(collection.tab).unwrap_or_default();
+                match self.provider(collection.provider) {
+                    Some(p) => p.channel_tab_url(&collection.url, tab),
+                    None => collection.url.clone(),
+                }
+            }
         }
     }
 }
@@ -275,11 +369,22 @@ mod tests {
                 host: "vimeo.com".into()
             }
         );
-        assert_eq!(
+        assert!(matches!(
             r.validate("https://www.youtube.com/playlist?list=PL123"),
+            Validation::Collection(c) if c.kind() == CollectionKind::Playlist
+                && c.url().as_str() == "https://www.youtube.com/playlist?list=PL123"
+        ));
+        assert!(matches!(
+            r.validate("https://www.youtube.com/@Some/shorts"),
+            Validation::Collection(c) if c.kind() == CollectionKind::Channel
+                && c.url().as_str() == "https://www.youtube.com/@Some"
+                && c.tab() == Some(ChannelTab::Shorts)
+        ));
+        assert_eq!(
+            r.validate("https://www.youtube.com/@Some/live"),
             Validation::UnsupportedKind {
                 provider_name: "YouTube",
-                kind: MediaKind::Playlist
+                kind: MediaKind::Live
             }
         );
         assert_eq!(r.validate("hello"), Validation::NotALink);
@@ -292,11 +397,47 @@ mod tests {
         assert_eq!(
             r.validate("https://www.youtube.com/playlist?list=PL1")
                 .message(),
-            "YouTube playlists aren't supported yet — drop a single video"
+            "YouTube playlist"
+        );
+        assert_eq!(
+            r.validate("https://www.youtube.com/@Some").message(),
+            "YouTube channel"
+        );
+        assert_eq!(
+            r.validate("https://www.youtube.com/@Some/live").message(),
+            "YouTube live streams aren't supported yet"
         );
         assert_eq!(
             r.validate("https://www.youtube.com/").message(),
             "That YouTube link isn't a video"
+        );
+    }
+
+    #[test]
+    fn listing_urls() {
+        let r = Registry::default();
+        let collection = |text: &str| match r.validate(text) {
+            Validation::Collection(c) => c,
+            other => panic!("{other:?}"),
+        };
+        let channel = collection("https://www.youtube.com/@Some/shorts");
+        assert_eq!(
+            r.listing_url(&channel, None).as_str(),
+            "https://www.youtube.com/@Some/shorts"
+        );
+        assert_eq!(
+            r.listing_url(&channel, Some(ChannelTab::Streams)).as_str(),
+            "https://www.youtube.com/@Some/streams"
+        );
+        let home = collection("https://youtube.com/channel/UCabc/featured");
+        assert_eq!(
+            r.listing_url(&home, None).as_str(),
+            "https://www.youtube.com/channel/UCabc/videos"
+        );
+        let playlist = collection("https://music.youtube.com/playlist?list=PLx&si=y");
+        assert_eq!(
+            r.listing_url(&playlist, Some(ChannelTab::Shorts)).as_str(),
+            "https://www.youtube.com/playlist?list=PLx"
         );
     }
 }

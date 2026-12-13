@@ -37,7 +37,10 @@ export type Icon =
   | "all"
   | "active"
   | "clock"
-  | "checkmark";
+  | "checkmark"
+  | "playlist"
+  | "channel"
+  | "select-all";
 
 export interface View {
   /** Big line in the drop zone. */
@@ -111,6 +114,13 @@ export function resultFor(v: Validation): Extract<Phase, { name: "result" }> {
   switch (v.result) {
     case "supported":
       return { name: "result", tone: "ok", message: v.message, detail: v.url };
+    case "collection":
+      return {
+        name: "result",
+        tone: "ok",
+        message: v.message,
+        detail: "Opening the list of videos",
+      };
     case "unsupported_kind":
     case "unsupported_site":
       return { name: "result", tone: "warn", message: v.message };

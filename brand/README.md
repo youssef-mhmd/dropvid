@@ -84,9 +84,11 @@ In the app these live as tokens in `app/src/routes/+page.svelte`: `--brand`,
 ## 5. Typography
 
 - Logo: the drawn wordmark only.
-- Interface: the platform's system font (Segoe UI Variable on Windows, SF Pro on
-  macOS, the desktop's sans on Linux). Headings semibold with slight negative
-  tracking; body at 14 px.
+- Interface: Geist (variable, SIL OFL 1.1), with Geist Mono for versions and
+  paths. Bundled with the app (`@fontsource-variable/geist`, `…/geist-mono`), so
+  it looks the same on every OS and makes no network requests; the system font
+  is the fallback. Headings semibold with slight negative tracking; body at
+  14 px.
 - Icons: Kubai line icons at stroke 2 (`app/src/lib/icons/`, MIT).
 
 ## 6. Don'ts

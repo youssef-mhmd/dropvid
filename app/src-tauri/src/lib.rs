@@ -1,5 +1,6 @@
 //! Tauri shell: wires the webview UI to `dropvid-engine` through commands and events.
 
+mod browse;
 mod downloads;
 mod settings;
 mod updates;
@@ -83,6 +84,7 @@ pub fn run() {
             validate_url,
             updates::engine_status,
             updates::engine_update,
+            browse::list_collection,
             downloads::start_download,
             downloads::cancel_download,
             downloads::open_file,
@@ -141,10 +143,34 @@ mod tests {
         assert_eq!(
             response("https://www.youtube.com/playlist?list=PL1"),
             serde_json::json!({
-                "result": "unsupported_kind",
+                "result": "collection",
+                "provider": "youtube",
                 "provider_name": "YouTube",
                 "kind": "playlist",
-                "message": "YouTube playlists aren't supported yet — drop a single video",
+                "url": "https://www.youtube.com/playlist?list=PL1",
+                "tab": null,
+                "message": "YouTube playlist",
+            })
+        );
+        assert_eq!(
+            response("https://www.youtube.com/@Some/shorts"),
+            serde_json::json!({
+                "result": "collection",
+                "provider": "youtube",
+                "provider_name": "YouTube",
+                "kind": "channel",
+                "url": "https://www.youtube.com/@Some",
+                "tab": "shorts",
+                "message": "YouTube channel",
+            })
+        );
+        assert_eq!(
+            response("https://www.youtube.com/@Some/live"),
+            serde_json::json!({
+                "result": "unsupported_kind",
+                "provider_name": "YouTube",
+                "kind": "live",
+                "message": "YouTube live streams aren't supported yet",
             })
         );
         assert_eq!(

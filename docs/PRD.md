@@ -36,7 +36,7 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 ### Non-goals (v1)
 
 - Sites other than YouTube (designed for, not enabled).
-- Playlists and channels (single videos only; playlist link → clear "not supported yet" message).
+- Downloading a whole playlist or channel without looking at it: links open a list to pick from (DL-9, DL-10), and live streams stay out.
 - Logged-in / members-only / age-restricted content that needs cookies.
 - Video editing, trimming, or format conversion beyond what's needed to merge streams.
 - Mobile apps or a browser extension.
@@ -57,6 +57,8 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 7. As a user, I can queue several downloads and cancel any of them.
 8. As a user, if the tools are being updated, I see "Updating engine…" instead of a silent pause.
 9. As a user who is offline or rate-limited by GitHub, my download still proceeds with the tools I already have, and I'm told the update check was skipped.
+10. As a user, I can drop a playlist link, see its videos, pick some or all of them, and download them in one go — into a folder named after the playlist if I like.
+11. As a user, I can drop a channel link and browse its videos, shorts and past streams page by page, then pick the ones to download.
 
 ## 6. Functional requirements
 
@@ -68,7 +70,7 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 | UI-2 | On `dragenter`/`dragover`, the UI classifies the drag **from its data types alone** (see note below) into: `link-likely` (`text/uri-list` or `text/x-moz-url` present), `text-maybe-link` (`text/plain` only), `file` (`Files` present), `unknown`. |
 | UI-3 | Each class has a distinct visual state: link-likely → highlighted "Drop to download"; text-maybe-link → neutral "Drop if it's a link"; file → "Files aren't supported — drop a link"; unknown → muted. |
 | UI-4 | On `drop`, the UI reads the payload, extracts the first URL, and sends it to the engine for validation. The engine is the source of truth for "is this supported". |
-| UI-5 | Validation result states: `supported` (YouTube video) → start download flow; `unsupported-site`; `unsupported-kind` (e.g. playlist, channel, live stream); `not-a-link`. Each shows a short message for ~3 s. |
+| UI-5 | Validation result states: `supported` (YouTube video) → start download flow; `collection` (playlist or channel) → open the browser (DL-9, DL-10); `unsupported-site`; `unsupported-kind` (e.g. live stream, home page); `not-a-link`. Each shows a short message for ~3 s. |
 | UI-6 | Paste (Ctrl/Cmd+V anywhere in the window) goes through the same validation path as drop. |
 | UI-7 | Leaving the window (`dragleave`) or pressing Esc resets the drop zone within one frame. |
 | UI-8 | Drop-zone states are announced to screen readers (ARIA live region) and are not conveyed by color alone. |
@@ -87,6 +89,8 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 | DL-6 | Queue: up to 5 concurrent downloads (fixed, not a setting); the rest wait. Each item can be cancelled; cancelling kills yt-dlp and the FFmpeg processes it started (Unix: process group; Windows: `taskkill /T`) and deletes the job's folder with all partial files. |
 | DL-7 | Errors from yt-dlp are mapped to plain messages (e.g. "Video is private", "Video unavailable in your region", "Network error — retry?"), with the raw log available behind a "Details" toggle. |
 | DL-8 | Finished items offer "Open file" and "Show in folder". |
+| DL-9 | Playlists: a playlist link (`/playlist?list=…`, or `watch?list=…` without a video) opens a browser listing its videos 30 at a time as the user scrolls (thumbnail, title, duration, views). The user picks videos (click, Shift-click for a range, "Select all" for the loaded ones) and downloads them with one quality/format; they join the queue (DL-6) in list order, by default inside a folder named after the playlist. A video link that carries `list=` stays a single video. |
+| DL-10 | Channels: a channel link (`/@handle`, `/channel/…`, `/c/…`, `/user/…`, with or without a tab) opens the same browser with tabs for Videos, Shorts and Past streams. Shorts are downloaded as normal videos. Live and upcoming streams are shown but can't be picked. Listing a page runs the update check first (fail-open, EN-2) but doesn't take a download slot. |
 
 ### 6.3 Engine and tool updates
 
@@ -102,7 +106,7 @@ The engine is a Rust library crate (`dropvid-engine`) that the app calls. It own
 | EN-6 | Concurrent downloads share one update check: if a check/update is in progress, other downloads wait for it and reuse its result. Updates install side-by-side in a new version dir; a running job holds a lease on the version it started with, and old versions are deleted only when no lease holds them. |
 | EN-7 | First launch runs the install automatically with a visible progress screen. |
 | EN-8 | Settings show installed versions of yt-dlp and FFmpeg and a "Check now" button. |
-| EN-9 | The engine spawns yt-dlp with explicit arguments (`--ignore-config`, `--no-update`, `--no-playlist`, `--ffmpeg-location` pointing at the managed FFmpeg, `--newline`, `--print` for video info and the final path, `--progress-template` for download and post-processing progress, `--` before the URL) and parses its stdout **and stderr** line by line (yt-dlp prints post-processing progress on stderr). yt-dlp's own self-updater is disabled so DropVid is the only thing that updates it. Live and upcoming streams are refused as soon as the video info arrives. |
+| EN-9 | The engine spawns yt-dlp with explicit arguments (`--ignore-config`, `--no-update`, `--no-playlist`, `--ffmpeg-location` pointing at the managed FFmpeg, `--newline`, `--print` for video info and the final path, `--progress-template` for download and post-processing progress, `--` before the URL) and parses its stdout **and stderr** line by line (yt-dlp prints post-processing progress on stderr). yt-dlp's own self-updater is disabled so DropVid is the only thing that updates it. Live and upcoming streams are refused as soon as the video info arrives. Listing a playlist or channel (DL-9, DL-10) runs yt-dlp with `--ignore-config --no-update --flat-playlist --dump-single-json --playlist-items <from>:<to>` and `--` before the URL; it downloads nothing. |
 | EN-10 | The site check is a pluggable `Provider` trait (`matches(url)`, `classify(url) -> {Video, Playlist, Channel, Live, …}`, `ytdlp_args(...)`). v1 ships only `YouTubeProvider` (youtube.com, www/m/music subdomains, youtu.be, /shorts/). Adding a site = adding a provider. |
 
 ### 6.4 Update sources
@@ -195,4 +199,4 @@ Video folder (default: OS Downloads folder), audio folder (default: same as the 
 
 ## 12. Future (post-v1)
 
-More sites via new providers, playlists, subtitles, cookies-from-browser for logged-in content, clipboard watcher ("you copied a YouTube link — download?"), browser extension, system tray mode, CLI.
+More sites via new providers, channel playlists tab, subtitles, cookies-from-browser for logged-in content, clipboard watcher ("you copied a YouTube link — download?"), browser extension, system tray mode, CLI.

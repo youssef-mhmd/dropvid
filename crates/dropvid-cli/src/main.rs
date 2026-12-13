@@ -6,9 +6,10 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+use dropvid_engine::collections::DEFAULT_PAGE;
 use dropvid_engine::jobs::{AudioFormat, Container, DownloadOptions, JobEvent, Quality, Stage};
 use dropvid_engine::logging::{self, LogOptions};
-use dropvid_engine::providers::Validation;
+use dropvid_engine::providers::{ChannelTab, Validation};
 use dropvid_engine::tools::ToolId;
 use dropvid_engine::updater::{ToolOutcome, UpdateEvent, UpdateReport, Updater};
 use dropvid_engine::{Engine, Paths, Platform};
@@ -48,11 +49,45 @@ enum Command {
         #[arg(short, long)]
         out: Option<PathBuf>,
     },
+    /// List the videos of a playlist or channel, a page at a time.
+    List {
+        /// A playlist or channel link, or text containing one.
+        text: String,
+        /// Channel tab: videos, shorts or streams.
+        #[arg(long)]
+        tab: Option<Tab>,
+        /// 1-based position of the first video.
+        #[arg(long, default_value_t = 1)]
+        start: usize,
+        /// How many videos.
+        #[arg(short = 'n', long, default_value_t = DEFAULT_PAGE)]
+        count: usize,
+        /// Print the page as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Manage the yt-dlp and FFmpeg binaries.
     Engine {
         #[command(subcommand)]
         command: EngineCommand,
     },
+}
+
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum Tab {
+    Videos,
+    Shorts,
+    Streams,
+}
+
+impl From<Tab> for ChannelTab {
+    fn from(t: Tab) -> Self {
+        match t {
+            Tab::Videos => ChannelTab::Videos,
+            Tab::Shorts => ChannelTab::Shorts,
+            Tab::Streams => ChannelTab::Streams,
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -90,10 +125,10 @@ async fn main() -> Result<()> {
         Command::Check { text } => {
             let validation = Engine::new(paths)?.validate(&text);
             println!("{}", validation.message());
-            if let Validation::Supported(url) = validation {
-                println!("{}", url.url());
-            } else {
-                std::process::exit(2);
+            match validation {
+                Validation::Supported(url) => println!("{}", url.url()),
+                Validation::Collection(c) => println!("{}", c.url()),
+                _ => std::process::exit(2),
             }
         }
         Command::Download {
@@ -116,6 +151,57 @@ async fn main() -> Result<()> {
             let ok = download(Engine::new(paths)?, &text, options).await?;
             if !ok {
                 std::process::exit(1);
+            }
+        }
+        Command::List {
+            text,
+            tab,
+            start,
+            count,
+            json,
+        } => {
+            let engine = Engine::new(paths)?;
+            let collection = match engine.validate(&text) {
+                Validation::Collection(c) => c,
+                other => anyhow::bail!("{} (not a playlist or channel)", other.message()),
+            };
+            let listed = match engine
+                .list(&collection, tab.map(Into::into), start, count)
+                .await
+            {
+                Ok(listed) => listed,
+                Err(failure) => {
+                    eprintln!("error: {}", failure.message);
+                    if let Some(details) = failure.details {
+                        eprintln!("\n{details}");
+                    }
+                    std::process::exit(1);
+                }
+            };
+            let page = listed.page;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&page)?);
+            } else {
+                println!(
+                    "{} {}{}",
+                    page.info.kind,
+                    page.info.title.as_deref().unwrap_or("(untitled)"),
+                    page.info
+                        .count
+                        .map(|n| format!(" ({n} videos)"))
+                        .unwrap_or_default()
+                );
+                for (i, e) in page.entries.iter().enumerate() {
+                    println!(
+                        "{:>4}. {}  {}",
+                        page.start + i,
+                        e.url,
+                        e.title.as_deref().unwrap_or("(untitled)")
+                    );
+                }
+                if page.has_more {
+                    println!("… more from --start {}", page.start + count);
+                }
             }
         }
         Command::Engine { command } => engine(paths, command).await?,

@@ -6,6 +6,10 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 export type MediaKind =
   "video" | "playlist" | "channel" | "live" | "not_a_video";
 
+export type CollectionKind = "playlist" | "channel";
+/** A channel's lists (DL-10). */
+export type ChannelTab = "videos" | "shorts" | "streams";
+
 /** Mirrors `dropvid_engine::providers::Validation` + its message. */
 export type Validation =
   | {
@@ -13,6 +17,17 @@ export type Validation =
       provider: string;
       provider_name: string;
       url: string;
+      message: string;
+    }
+  | {
+      result: "collection";
+      provider: string;
+      provider_name: string;
+      kind: CollectionKind;
+      /** Playlist page, or the channel's home. */
+      url: string;
+      /** The channel tab the link pointed at. */
+      tab: ChannelTab | null;
       message: string;
     }
   | { result: "unsupported_site"; host: string; message: string }
@@ -25,6 +40,7 @@ export type Validation =
   | { result: "not_a_link"; message: string };
 
 export type SupportedLink = Extract<Validation, { result: "supported" }>;
+export type CollectionLink = Extract<Validation, { result: "collection" }>;
 
 export function validateUrl(text: string): Promise<Validation> {
   return invoke<Validation>("validate_url", { text });
@@ -159,11 +175,17 @@ export type Choice = {
   audioFormat: AudioFormat;
 };
 
+/** A choice for one download, optionally into a folder of the output folder. */
+export type StartChoice = Choice & { subfolder?: string | null };
+
 /**
  * Queues a download into the folder from Settings. `choice` overrides the saved
  * quality and formats for this one download. Rejects with a message string.
  */
-export function startDownload(text: string, choice?: Choice): Promise<Started> {
+export function startDownload(
+  text: string,
+  choice?: StartChoice,
+): Promise<Started> {
   return invoke<Started>("start_download", {
     text,
     choice: choice
@@ -171,6 +193,7 @@ export function startDownload(text: string, choice?: Choice): Promise<Started> {
           quality: choice.quality,
           container: choice.container,
           audio_format: choice.audioFormat,
+          subfolder: choice.subfolder ?? null,
         }
       : null,
   });
@@ -201,6 +224,66 @@ export async function onDownloadEvent(
     ),
   );
   return () => unlisten.forEach((u) => u());
+}
+
+// ---- Playlists and channels (src-tauri/src/browse.rs, DL-9, DL-10) ----
+
+/** Mirrors `dropvid_engine::collections::CollectionInfo`. */
+export type CollectionInfo = {
+  kind: CollectionKind;
+  title: string | null;
+  channel: string | null;
+  count: number | null;
+  thumbnail: string | null;
+};
+
+/** Mirrors `dropvid_engine::collections::Entry`. */
+export type Entry = {
+  id: string | null;
+  /** Canonical video link, ready for `startDownload`. */
+  url: string;
+  title: string | null;
+  /** Seconds. */
+  duration: number | null;
+  thumbnail: string | null;
+  channel: string | null;
+  view_count: number | null;
+  /** Live now or scheduled: can't be downloaded yet. */
+  live: boolean;
+};
+
+/** Mirrors `dropvid_engine::collections::Page`. */
+export type CollectionPage = {
+  info: CollectionInfo;
+  entries: Entry[];
+  /** 1-based position of the first entry. */
+  start: number;
+  has_more: boolean;
+};
+
+/**
+ * One page of a playlist or channel. Rejects with an Error whose message is
+ * the engine's plain-language failure.
+ */
+export async function listCollection(
+  url: string,
+  opts: { tab?: ChannelTab | null; start?: number; count?: number } = {},
+): Promise<CollectionPage> {
+  try {
+    return await invoke<CollectionPage>("list_collection", {
+      text: url,
+      tab: opts.tab ?? null,
+      start: opts.start ?? 1,
+      count: opts.count ?? null,
+    });
+  } catch (err) {
+    const failure = err as Partial<Failure> | string;
+    throw new Error(
+      typeof failure === "string"
+        ? failure
+        : (failure.message ?? "Couldn't list the videos"),
+    );
+  }
 }
 
 // ---- Settings (src-tauri/src/settings.rs, PRD §6.5) ----

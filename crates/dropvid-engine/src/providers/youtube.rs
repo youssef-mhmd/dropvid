@@ -2,7 +2,7 @@
 
 use url::Url;
 
-use super::{Classified, MediaKind, Provider};
+use super::{ChannelTab, Classified, MediaKind, Provider};
 
 const HOSTS: &[&str] = &[
     "youtube.com",
@@ -50,6 +50,15 @@ impl Provider for YouTubeProvider {
             Some(url) => Classified {
                 kind: MediaKind::Video,
                 canonical: Some(url),
+                tab: None,
+            },
+            None => other(MediaKind::NotAVideo),
+        };
+        let playlist = || match query("list").as_deref().and_then(playlist_url) {
+            Some(url) => Classified {
+                kind: MediaKind::Playlist,
+                canonical: Some(url),
+                tab: None,
             },
             None => other(MediaKind::NotAVideo),
         };
@@ -65,28 +74,79 @@ impl Provider for YouTubeProvider {
         }
 
         match segments.as_slice() {
+            // A video opened from a playlist is still that one video.
             ["watch", ..] => match query("v") {
                 Some(id) => video(&id),
-                None if query("list").is_some() => other(MediaKind::Playlist),
-                None => other(MediaKind::NotAVideo),
+                None => playlist(),
             },
-            ["playlist", ..] => other(MediaKind::Playlist),
+            ["playlist", ..] => playlist(),
             [prefix, id, ..] if VIDEO_PATHS.contains(prefix) => video(id),
             [first, .., "live"] if first.starts_with('@') || CHANNEL_PATHS.contains(first) => {
                 other(MediaKind::Live)
             }
-            [first, ..] if first.starts_with('@') || CHANNEL_PATHS.contains(first) => {
-                other(MediaKind::Channel)
+            [handle, rest @ ..] if handle.starts_with('@') => channel(&[handle], rest),
+            [prefix, name, rest @ ..] if CHANNEL_PATHS.contains(prefix) => {
+                channel(&[prefix, name], rest)
             }
             _ => other(MediaKind::NotAVideo),
         }
     }
+
+    fn channel_tab_url(&self, channel: &Url, tab: ChannelTab) -> Url {
+        let mut url = channel.clone();
+        if let Ok(mut segments) = url.path_segments_mut() {
+            segments.pop_if_empty().push(match tab {
+                ChannelTab::Videos => "videos",
+                ChannelTab::Shorts => "shorts",
+                ChannelTab::Streams => "streams",
+            });
+        }
+        url
+    }
+}
+
+/// A channel link: `base` names the channel (`@handle`, `channel/UC…`), `rest`
+/// may name a tab.
+fn channel(base: &[&str], rest: &[&str]) -> Classified {
+    let valid = base
+        .iter()
+        .all(|s| !matches!(*s, "" | "." | "..") && s.len() <= 200)
+        && base.first().is_some_and(|s| *s != "@");
+    let canonical = valid
+        .then(|| Url::parse(&format!("https://www.youtube.com/{}", base.join("/"))).ok())
+        .flatten();
+    let Some(canonical) = canonical else {
+        return other(MediaKind::NotAVideo);
+    };
+    Classified {
+        kind: MediaKind::Channel,
+        canonical: Some(canonical),
+        tab: match rest.first() {
+            Some(&"videos") => Some(ChannelTab::Videos),
+            Some(&"shorts") => Some(ChannelTab::Shorts),
+            Some(&"streams") => Some(ChannelTab::Streams),
+            _ => None,
+        },
+    }
+}
+
+/// `https://www.youtube.com/playlist?list=<id>` for a well-formed playlist id.
+fn playlist_url(id: &str) -> Option<Url> {
+    let valid = (2..=128).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if !valid {
+        return None;
+    }
+    Url::parse(&format!("https://www.youtube.com/playlist?list={id}")).ok()
 }
 
 fn other(kind: MediaKind) -> Classified {
     Classified {
         kind,
         canonical: None,
+        tab: None,
     }
 }
 
@@ -113,6 +173,10 @@ mod tests {
         let p = YouTubeProvider;
         let c = p.classify(&url);
         (p.matches(&url), c.kind, c.canonical.map(String::from))
+    }
+
+    fn tab_of(s: &str) -> Option<ChannelTab> {
+        YouTubeProvider.classify(&Url::parse(s).unwrap()).tab
     }
 
     #[test]
@@ -144,24 +208,106 @@ mod tests {
     }
 
     #[test]
-    fn other_kinds() {
+    fn playlist_urls() {
+        let want = "https://www.youtube.com/playlist?list=PLabc_-9";
+        for url in [
+            "https://www.youtube.com/playlist?list=PLabc_-9",
+            "https://youtube.com/playlist?list=PLabc_-9&si=tracking",
+            "https://music.youtube.com/playlist?list=PLabc_-9",
+            "https://m.youtube.com/watch?list=PLabc_-9",
+        ] {
+            assert_eq!(
+                classify(url),
+                (true, MediaKind::Playlist, Some(want.into())),
+                "{url}"
+            );
+        }
+        for url in [
+            "https://www.youtube.com/playlist",
+            "https://www.youtube.com/playlist?list=",
+            "https://www.youtube.com/playlist?list=PL%22%3E",
+        ] {
+            assert_eq!(classify(url).1, MediaKind::NotAVideo, "{url}");
+        }
+    }
+
+    #[test]
+    fn channel_urls() {
         let cases = [
             (
-                "https://www.youtube.com/playlist?list=PLabc",
-                MediaKind::Playlist,
+                "https://www.youtube.com/@SomeChannel",
+                "https://www.youtube.com/@SomeChannel",
+                None,
             ),
             (
-                "https://www.youtube.com/watch?list=PLabc",
-                MediaKind::Playlist,
+                "https://youtube.com/@SomeChannel/videos?si=x",
+                "https://www.youtube.com/@SomeChannel",
+                Some(ChannelTab::Videos),
             ),
-            ("https://www.youtube.com/@SomeChannel", MediaKind::Channel),
             (
-                "https://www.youtube.com/@SomeChannel/videos",
-                MediaKind::Channel,
+                "https://m.youtube.com/@SomeChannel/shorts",
+                "https://www.youtube.com/@SomeChannel",
+                Some(ChannelTab::Shorts),
             ),
-            ("https://www.youtube.com/channel/UCabc", MediaKind::Channel),
-            ("https://www.youtube.com/c/Name", MediaKind::Channel),
-            ("https://www.youtube.com/user/Name", MediaKind::Channel),
+            (
+                "https://www.youtube.com/@SomeChannel/streams",
+                "https://www.youtube.com/@SomeChannel",
+                Some(ChannelTab::Streams),
+            ),
+            (
+                "https://www.youtube.com/@SomeChannel/featured",
+                "https://www.youtube.com/@SomeChannel",
+                None,
+            ),
+            (
+                "https://www.youtube.com/channel/UCabc/videos",
+                "https://www.youtube.com/channel/UCabc",
+                Some(ChannelTab::Videos),
+            ),
+            (
+                "https://www.youtube.com/c/Name",
+                "https://www.youtube.com/c/Name",
+                None,
+            ),
+            (
+                "https://www.youtube.com/user/Name",
+                "https://www.youtube.com/user/Name",
+                None,
+            ),
+            (
+                "https://www.youtube.com/@%E4%B8%AD%E6%96%87",
+                "https://www.youtube.com/@%E4%B8%AD%E6%96%87",
+                None,
+            ),
+        ];
+        for (url, canonical, tab) in cases {
+            assert_eq!(
+                classify(url),
+                (true, MediaKind::Channel, Some(canonical.into())),
+                "{url}"
+            );
+            assert_eq!(tab_of(url), tab, "{url}");
+        }
+        let tab = |base: &str, t| {
+            YouTubeProvider
+                .channel_tab_url(&Url::parse(base).unwrap(), t)
+                .to_string()
+        };
+        assert_eq!(
+            tab("https://www.youtube.com/@Some", ChannelTab::Videos),
+            "https://www.youtube.com/@Some/videos"
+        );
+        assert_eq!(
+            tab("https://www.youtube.com/channel/UCabc", ChannelTab::Streams),
+            "https://www.youtube.com/channel/UCabc/streams"
+        );
+    }
+
+    #[test]
+    fn other_kinds() {
+        let cases = [
+            ("https://www.youtube.com/c", MediaKind::NotAVideo),
+            ("https://www.youtube.com/@", MediaKind::NotAVideo),
             ("https://www.youtube.com/@SomeChannel/live", MediaKind::Live),
             (
                 "https://www.youtube.com/channel/UCabc/live",

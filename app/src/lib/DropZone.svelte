@@ -16,7 +16,11 @@
   import { onDestroy } from "svelte";
   import { Spring, prefersReducedMotion } from "svelte/motion";
   import Icon from "./Icon.svelte";
-  import { validateUrl, type SupportedLink } from "./engine";
+  import {
+    validateUrl,
+    type CollectionLink,
+    type SupportedLink,
+  } from "./engine";
   import {
     RESULT_MS,
     STALE_MS,
@@ -29,10 +33,13 @@
 
   let {
     onlink,
+    oncollection,
     compact = false,
     pasteKey = "Ctrl+V",
   }: {
     onlink?: (link: SupportedLink) => void;
+    /** A playlist or channel was dropped or pasted (DL-9, DL-10). */
+    oncollection?: (link: CollectionLink) => void;
     /** Smaller drop zone, used when the download list is showing. */
     compact?: boolean;
     /** Shortcut shown in the idle hint: "Ctrl+V" or "⌘V". */
@@ -217,6 +224,7 @@
       if (id !== checkId) return;
       showResult(resultFor(validation));
       if (validation.result === "supported") onlink?.(validation);
+      else if (validation.result === "collection") oncollection?.(validation);
     } catch (err) {
       if (id !== checkId) return;
       console.error("validate_url failed", err);
@@ -263,7 +271,8 @@
     <p class="title">{v.title}</p>
     {#if phase.name === "idle"}
       <p class="hint">
-        Drag it from your browser, or press <kbd>{pasteKey}</kbd>
+        A video, playlist or channel. Drag it from your browser, or press
+        <kbd>{pasteKey}</kbd>
       </p>
     {:else if v.hint}
       <p class="hint">{v.hint}</p>

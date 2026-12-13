@@ -8,9 +8,11 @@
 //! - [`updater`] — release check, download, SHA-256 verify, install, single-flight (PRD §6.3)
 //! - [`providers`] — which links are supported (`Provider`, `YouTubeProvider`)
 //! - [`jobs`]    — running yt-dlp: queue, progress, cancellation, output files
+//! - [`collections`] — browsing playlists and channels, a page at a time
 //! - [`settings`] — the user's settings file (PRD §6.5)
 //! - [`Engine`]  — the front door tying these together
 
+pub mod collections;
 mod engine;
 pub mod error;
 mod fsutil;

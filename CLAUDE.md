@@ -24,6 +24,7 @@ crates/dropvid-engine/   Rust lib, no Tauri dependency
                          URL allow-list), checksums.rs, archive.rs (zip / tar.xz / gz extraction)
   src/engine.rs          Engine: validate(text) + download(url, options) → JobHandle, status(), set_max_concurrent()
   src/settings.rs        Settings (§6.5) → config/settings.json
+  src/collections.rs     playlist/channel listing (DL-9, DL-10): one page via yt-dlp --flat-playlist -J
   src/providers/         mod.rs (Provider trait, Registry, URL extraction), youtube.rs (all YouTube URL rules)
   src/jobs/              mod.rs (job runner, events), queue.rs (FIFO slots, DL-6), options.rs (quality → yt-dlp
                          args), progress.rs (output parser), errors.rs (yt-dlp error → plain message, DL-7),
@@ -36,9 +37,10 @@ app/                     Tauri v2 app
     lib/DropZone.svelte  drag/drop/paste handling; lib/DragInspector.svelte (Ctrl+Shift+D) records drag data
     lib/engine.ts        typed wrappers for Tauri commands and events (keep in step with src-tauri)
     lib/downloads.ts     download list state (pure, tested); lib/engineStatus.ts footer/first-run wording
+    lib/collection.ts    playlist/channel browser state (pure, tested); lib/CollectionBrowser.svelte its view
     lib/*.svelte         TitleBar, Sidebar, DownloadCard (list row), FirstRun, SettingsPanel, ChoicePicker,
                          Select (rounded dropdown, list portalled to <body>), Segmented (sliding-thumb radio group)
-  src-tauri/             Rust shell: downloads.rs, updates.rs, settings.rs (commands + events), lib.rs (setup)
+  src-tauri/             Rust shell: downloads.rs, browse.rs, updates.rs, settings.rs (commands + events), lib.rs (setup)
 docs/                    PRD, milestones, spikes/, HANDOFF.md (current state for the next agent)
 brand/                   logo masters (build_logo.py → logo/), app-icon/, web/, README.md (colours, usage)
 ```
@@ -55,6 +57,7 @@ cargo run -p dropvid-cli -- engine status       # installed yt-dlp/FFmpeg
 cargo run -p dropvid-cli -- engine update       # check GitHub + install (real network)
 cargo run -p dropvid-cli -- check <url>         # is this link supported?
 cargo run -p dropvid-cli -- download <url> -q 720p --out <dir>
+cargo run -p dropvid-cli -- list <playlist-or-channel> [--tab shorts] [--start 31] [-n 30]   # real network
 cargo test -p dropvid-engine --test updater -- --ignored   # real-GitHub install test
 cargo test -p dropvid-engine --test e2e -- --ignored       # real yt-dlp+FFmpeg on a local HLS stream
 DROPVID_TEST_YOUTUBE_URL=<url> cargo test -p dropvid-engine --test e2e -- --ignored  # + real YouTube
@@ -75,7 +78,8 @@ Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates
 - Only use the managed binaries in the app data dir. Never fall back to yt-dlp/FFmpeg on `PATH`.
 - Only download binaries from the repos in PRD §6.4 (`tools/catalog.rs`), over HTTPS to github.com / *.githubusercontent.com, and **verify SHA-256 before unpacking or making anything executable**. New versions go in a new version dir; never modify or delete a leased one.
 - Release checks use plain github.com URLs (redirect of `releases/latest/download/…`), not the REST API.
-- Spawn yt-dlp with `--ignore-config`, `--no-update` (DropVid owns updates), `--ffmpeg-location <managed>`, `--no-playlist`, and put `--` before the URL (`jobs/options.rs`). Pass args as a vector — never through a shell.
+- Spawn yt-dlp with `--ignore-config`, `--no-update` (DropVid owns updates), `--ffmpeg-location <managed>`, `--no-playlist`, and put `--` before the URL (`jobs/options.rs`). Pass args as a vector — never through a shell. Listing a playlist/channel (`collections.rs`) is the one run without `--no-playlist`: it uses `--flat-playlist` and downloads nothing; it still gets yt-dlp from `ensure_ready()`.
+- Playlists and channels are browsed, then each picked video is downloaded as its own job. Never hand a playlist or channel URL to a download job.
 - yt-dlp prints our `[dropvid:*]` marker lines on **both** stdout (download progress, info, file) and stderr (post-processing); parse both.
 - Jobs take their place in the download queue in `Engine::download`, before spawning, so order follows requests. Queued jobs check for updates only when they get a slot.
 - Each job works in its own `.dropvid-*` folder inside the output folder; only the finished file leaves it. Never move a file whose reported path is outside that folder.
@@ -100,4 +104,5 @@ Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates
 
 ### Privacy & scope
 - No telemetry. Network calls are limited to GitHub (updates) and the video site (download).
-- v1 non-goals (playlists, cookies/logins, other sites) stay out unless the PRD is updated first.
+- v1 non-goals (cookies/logins, other sites, live streams) stay out unless the PRD is updated first.
+- UI font: Geist and Geist Mono (OFL), bundled through `@fontsource-variable/*` — never load fonts from the network.

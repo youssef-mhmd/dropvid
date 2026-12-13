@@ -122,6 +122,8 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Changed after v0.5: downloads at once is fixed at 5 and is no longer a setting (DL-6); audio-only downloads have their own folder (falls back to the video folder); quality presets add 4K, 1440p, 480p and 360p. The Save-as pickers moved to the page header.
 
+> Also added after v0.5: playlists and channels (DL-9, DL-10). Dropping one opens a browser (`CollectionBrowser.svelte`, engine `collections.rs`, `dropvid-cli list`) that loads 30 videos at a time; picked videos join the queue in order, optionally in a folder named after the playlist or channel. Channel tabs: Videos, Shorts, Past streams. Listing checked against real YouTube on Windows (channel tabs, Shorts, a 182-video playlist to its end); the app flow was checked with mocked data. The UI font is now Geist (bundled).
+
 ## v1.0 — Hardening & release
 
 - [ ] Measure and meet NF-2 (cold start < 1 s, idle < 80 MB, drag feedback < 50 ms).

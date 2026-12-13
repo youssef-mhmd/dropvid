@@ -12,6 +12,7 @@ use std::time::Duration;
 use dropvid_engine::Engine;
 use dropvid_engine::jobs::{
     AudioFormat, Container, Failure, JobEvent, JobHandle, Progress, Quality, Stage, VideoInfo,
+    sanitize_file_name,
 };
 use dropvid_engine::providers::Validation;
 use serde::{Deserialize, Serialize};
@@ -136,6 +137,20 @@ pub struct Choice {
     quality: Option<Quality>,
     container: Option<Container>,
     audio_format: Option<AudioFormat>,
+    /// Save inside this folder of the output folder, e.g. a playlist's title
+    /// (DL-9). Made safe as a single folder name; never a path.
+    subfolder: Option<String>,
+}
+
+/// `base` plus `name` as one safe folder name; `base` if `name` is blank.
+fn with_subfolder(base: PathBuf, name: Option<&str>) -> PathBuf {
+    match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => {
+            let name: String = name.chars().take(150).collect();
+            base.join(sanitize_file_name(&name))
+        }
+        None => base,
+    }
 }
 
 /// Validates `text` again (the engine is the source of truth, UI-4) and queues a
@@ -163,6 +178,7 @@ pub async fn start_download(
     let output_dir = settings
         .output_dir_for(quality)
         .ok_or_else(|| "Couldn't find your Downloads folder — choose one in Settings".to_owned())?;
+    let output_dir = with_subfolder(output_dir, choice.subfolder.as_deref());
     let mut options = settings.download_options(&output_dir);
     options.quality = quality;
     if let Some(c) = choice.container {
@@ -350,6 +366,22 @@ mod tests {
             routed(JobEvent::Cancelled),
             ("download://cancelled", json!({ "id": 7 }))
         );
+    }
+
+    #[test]
+    fn subfolders_stay_inside_the_output_folder() {
+        let base = PathBuf::from("out");
+        assert_eq!(with_subfolder(base.clone(), None), base);
+        assert_eq!(with_subfolder(base.clone(), Some("  ")), base);
+        assert_eq!(
+            with_subfolder(base.clone(), Some("My mix: 2026")),
+            base.join("My mix_ 2026")
+        );
+        for evil in ["..", "../x", "a/b", "a\\b", "C:\\x", "/etc"] {
+            let dir = with_subfolder(base.clone(), Some(evil));
+            assert_eq!(dir.parent(), Some(base.as_path()), "{evil}");
+            assert_ne!(dir.file_name().unwrap(), "..", "{evil}");
+        }
     }
 
     #[test]

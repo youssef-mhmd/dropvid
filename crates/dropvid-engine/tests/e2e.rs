@@ -36,6 +36,7 @@ impl Provider for LocalProvider {
         Classified {
             kind: MediaKind::Video,
             canonical: Some(url.clone()),
+            tab: None,
         }
     }
 }

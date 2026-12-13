@@ -36,6 +36,7 @@ impl Provider for TestProvider {
         Classified {
             kind: MediaKind::Video,
             canonical: Some(url.clone()),
+            tab: None,
         }
     }
     fn ytdlp_args(&self) -> Vec<String> {

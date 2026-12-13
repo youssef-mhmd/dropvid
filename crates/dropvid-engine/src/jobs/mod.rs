@@ -3,8 +3,8 @@
 mod errors;
 mod options;
 mod output;
-mod process;
-mod progress;
+pub(crate) mod process;
+pub(crate) mod progress;
 pub mod queue;
 
 use std::path::{Path, PathBuf};
