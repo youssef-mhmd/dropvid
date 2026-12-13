@@ -8,7 +8,7 @@ For the next agent picking up this repo. Read `CLAUDE.md` (rules), `docs/PRD.md`
 - All work is on branch **`claude/pensive-planck-f2gxha`** (the repo's default; there is no `main`).
 - Milestones are versions: v0.0 … v0.5, then v1.0 (rule in `CLAUDE.md`). GitHub has a milestone per
   version; v0.0–v0.2 are closed, v0.3–v1.0 open.
-- Tags and releases v0.0–v0.3 exist on GitHub; v0.3 is still marked pre-release until the maintainer flips it. Code version is `0.3.0`.
+- Tags and releases v0.0–v0.3 exist on GitHub; v0.3 is still marked pre-release until the maintainer flips it. Code version is `0.5.0` (v0.4 and v0.5 shipped together).
 
 ## What's done
 
@@ -34,36 +34,17 @@ Recorded in `docs/spikes/drag-drop.md`: Linux (WebKitGTK) and Windows (WebView2,
 and Explorer) verified; Edge/Firefox not checked; macOS **not tested** (no Mac). The maintainer flips
 the v0.3 release out of pre-release.
 
-## v0.4 — UI ↔ engine integration (in progress)
+## v0.4 + v0.5 (done on Windows, version 0.5.0)
 
-Done (see `docs/MILESTONES.md` § v0.4):
-- Engine: `Engine::status()` (installed versions, no network), `Engine::with_update_events(paths, sink)`,
-  `Engine::check_updates()`.
-- Shell: `app/src-tauri/src/updates.rs` (`engine_status`, `engine_update`, `engine://status`, update
-  byte-progress throttled to 10/s) and `downloads.rs` (`start_download` re-validates, `cancel_download`,
-  `open_file` / `show_in_folder` by job id, `download://{progress,info,done,error,cancelled}`, cancel on
-  exit). Event JSON is pinned by unit tests; keep `app/src/lib/engine.ts` in step.
-- UI: `FirstRun.svelte` (EN-7), `DownloadCard.svelte`, pure state in `downloads.ts` / `engineStatus.ts`
-  (vitest), Quality + Format pickers (`choice.ts`, localStorage until v0.5), footer notices.
-- Verified on Windows 11: fresh install → setup → YouTube download into Downloads.
+v0.4 (UI ↔ engine: commands/events, first-run install, download cards, footer) and v0.5 (queue,
+settings, friendly errors) are verified on Windows 11 by the maintainer and in CI on all three OSes.
+Details and file pointers: `docs/MILESTONES.md`.
 
 Left:
-- Check by hand on Windows: Cancel (partials gone), offline notice. (Open file and Show in folder: ✅.)
-- Linux and macOS runs; then version `0.4.0` (Cargo.toml, app/package.json, tauri.conf.json), and the
-  maintainer tags `v0.4`.
-
-## v0.5 — queue, settings, errors (in progress)
-
-Done (see `docs/MILESTONES.md` § v0.5): download queue (`jobs/queue.rs`, default 2, 1–4), friendly yt-dlp
-errors (`jobs/errors.rs`), settings file (`settings.rs`) with a Settings screen (folder picker, defaults,
-downloads at once, auto-start → pending cards, theme, versions + Check now, Open logs). CI is green on
-Windows, macOS and Linux, including the queue integration tests.
-
-Left:
-- Hand checks in the app: five links at once (2 run, 3 wait), cancel one, a private video, theme
-  switch (window theme → `prefers-color-scheme`), folder picker, settings after restart.
-- v0.4 leftovers: Cancel check on Windows; Linux/macOS app runs.
-- Then versions `0.4.0` / `0.5.0` and the maintainer's tags.
+- Maintainer: tag `v0.5` and publish it as a pre-release (covers v0.4 too).
+- Run the app on Linux and macOS (drop a link, queue, settings); then flip the release out of
+  pre-release.
+- Next: v1.0 — hardening & release (`docs/MILESTONES.md` § v1.0).
 
 ## Gotchas learned so far
 

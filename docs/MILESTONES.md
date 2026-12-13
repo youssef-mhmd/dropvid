@@ -10,8 +10,8 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 | v0.1 ✅ | Engine: tool manager & updater | Engine installs/updates yt-dlp + FFmpeg from GitHub, verified |
 | v0.2 ✅ | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
 | v0.3 ✅ | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
-| v0.4 🟡 in progress | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
-| v0.5 🟡 in progress | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
+| v0.4 ✅ pre-release | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
+| v0.5 ✅ pre-release | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
 | v1.0 | Hardening & release | Signed installers, perf targets met, docs |
 
 ---
@@ -92,7 +92,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 >
 > Verified on Windows 11 (WebView2 159) with real drags from Chrome and Explorer: link and selected-URL drags show "Drop to download" and drop as "YouTube video"; a file shows "Files aren't supported" while hovering and can't be dropped (no-drop cursor); paste works. Chrome link drags also carry `Files` (a `.url` shortcut) — handled, with regression tests. macOS not tested.
 
-## v0.4 — UI ↔ engine integration
+## v0.4 — UI ↔ engine integration ✅ (Windows; Linux/macOS app runs pending)
 
 **Goal:** end-to-end happy path in the app.
 
@@ -106,9 +106,9 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 **Done when:** fresh install → app installs engine → drop a YouTube link → MP4 in Downloads, with live progress, on all three OSes.
 
-> Verified on Windows 11 (2026-12-13): with no engine installed, the setup screen installed yt-dlp 2026.12.12 and FFmpeg N-129943; a dropped YouTube link then downloaded to Downloads. The first run with "Best" gave an **MKV** (AV1 + Opus). Since then "Best" with format MP4 sorts `res,fps,ext:mp4:m4a`, so among the top resolution it takes MP4-compatible streams: the same video now comes out as MP4 with the same AV1 2560×1440 stream and AAC audio (checked with ffprobe). Format MKV keeps taking any codec. Open file and Show in folder work (checked by the maintainer). Still to check: Cancel by hand, Linux and macOS.
+> Verified on Windows 11 (2026-12-13): with no engine installed, the setup screen installed yt-dlp 2026.12.12 and FFmpeg N-129943; a dropped YouTube link then downloaded to Downloads. The first run with "Best" gave an **MKV** (AV1 + Opus). Since then "Best" with format MP4 sorts `res,fps,ext:mp4:m4a`, so among the top resolution it takes MP4-compatible streams: the same video now comes out as MP4 with the same AV1 2560×1440 stream and AAC audio (checked with ffprobe). Format MKV keeps taking any codec. Open file, Show in folder and Cancel work (checked by the maintainer). Linux and macOS app runs still to do — hence pre-release. Released together with v0.5 as version `0.5.0`.
 
-## v0.5 — Queue, settings, error handling
+## v0.5 — Queue, settings, error handling ✅ (Windows; Linux/macOS app runs pending)
 
 - [x] Download queue with configurable concurrency (default 2, 1–4, changeable while running) and per-item cancel (DL-6) — `jobs/queue.rs`. FIFO in request order; jobs queue *before* their update check, so a job that waited still checks GitHub; a queued job shows "Waiting for a free slot…"; cancelling it just leaves the line.
 - [x] Settings screen + persistence (§6.5), including installed tool versions and "Check now" (EN-8) — `settings.rs` (engine: `config/settings.json`, atomic, corrupt → defaults), `app/src-tauri/src/settings.rs`, `SettingsPanel.svelte`. Download folder (native picker), default quality/format, downloads at once, auto-start (off → pending card with its own quality/format and Start, DL-2), theme, "Open logs" (NF-7).
@@ -118,7 +118,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 **Done when:** 5 links dropped in a row download 2 at a time, one can be cancelled cleanly, a private video shows "Video is private", and settings survive a restart.
 
-> Covered by automated tests (queue order and limits, cancel while queued and mid-download, "Video is private", settings round-trip). Still to check by hand in the app: the five-link run, theme switching, the folder picker, and settings after a restart.
+> Covered by automated tests (queue order and limits, cancel while queued and mid-download, "Video is private", settings round-trip; green on all three OSes in CI) and checked by hand in the app on Windows 11 by the maintainer: five links at once (2 run, 3 wait), cancel, a private video, theme switching, the folder picker, settings after a restart. Linux and macOS app runs still to do — hence pre-release. Version `0.5.0`.
 
 ## v1.0 — Hardening & release
 
