@@ -10,7 +10,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 | v0.1 ✅ | Engine: tool manager & updater | Engine installs/updates yt-dlp + FFmpeg from GitHub, verified |
 | v0.2 ✅ | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
 | v0.3 ✅ | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
-| v0.4 | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
+| v0.4 🟡 in progress | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
 | v0.5 | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
 | v1.0 | Hardening & release | Signed installers, perf targets met, docs |
 
@@ -69,6 +69,8 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 **Done when:** `dropvid-cli download <youtube-url> --quality 720p` prints progress and produces a playable MP4; a playlist URL is refused with a clear message.
 
 > Verified with the real yt-dlp 2026.12.12 + FFmpeg on Linux against a local HLS stream (separate video/audio → merged file with both streams, MP3 extraction, 720p preset, collision suffix, clean output folder). **Not yet verified against YouTube itself**: the development environment blocks youtube.com. Run `DROPVID_TEST_YOUTUBE_URL=<url> cargo test -p dropvid-engine --test e2e -- --ignored` or the CLI on a normal machine to close this out. Playlist refusal is verified.
+>
+> **Real YouTube verified on Windows 11 in v0.4** (yt-dlp 2026.12.12, through the app).
 
 ## v0.3 — UI: drop zone & link-intent detection ✅ (Linux, Windows; macOS not tested)
 
@@ -94,13 +96,17 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 **Goal:** end-to-end happy path in the app.
 
-- [ ] Tauri commands: `validate_url`, `start_download`, `cancel_download`, `engine_status`, `engine_update`.
-- [ ] Tauri events: `download://progress`, `download://done`, `download://error`, `engine://status`.
-- [ ] First-run install screen (EN-7).
-- [ ] Preview card (title, thumbnail, duration, quality picker) → progress bar → done with "Open file" / "Show in folder" (DL-1, DL-2, DL-8).
-- [ ] Footer engine status incl. "Updating…" and "Offline — using cached" notices.
+- [x] Tauri commands: `validate_url`, `start_download`, `cancel_download`, `engine_status`, `engine_update`, plus `open_file` / `show_in_folder` (by job id, so the UI can only open files DropVid made) — `app/src-tauri/src/{downloads,updates}.rs`.
+- [x] Tauri events: `download://progress`, `download://info`, `download://done`, `download://error`, `download://cancelled`, `engine://status` (update activity + the report of every check). Shapes pinned by Rust unit tests and mirrored in `app/src/lib/engine.ts`.
+- [x] First-run install screen (EN-7) — `FirstRun.svelte`, with retry.
+- [x] Download card (title, thumbnail, duration) → stage + progress bar with size/speed/ETA → done with "Open file" / "Show in folder"; failure message with "Details"; cancel; retry (DL-1, DL-3, DL-7, DL-8) — `DownloadCard.svelte`, `downloads.ts`.
+  - Quality picker sits under the drop zone and applies to the next drop (kept in localStorage until the v0.5 settings file). A per-card picker *before* the download starts (DL-2 with auto-start off) needs the auto-start setting: v0.5.
+- [x] Footer engine status incl. "Updating…" and "Offline — using …" notices — `engineStatus.ts`.
+- [x] Running downloads are cancelled on app exit, with up to 3 s to kill processes and clean up (early part of NF-3).
 
 **Done when:** fresh install → app installs engine → drop a YouTube link → MP4 in Downloads, with live progress, on all three OSes.
+
+> Verified on Windows 11 (2026-12-13): with no engine installed, the setup screen installed yt-dlp 2026.12.12 and FFmpeg N-129943; a dropped YouTube link then downloaded to Downloads. With quality "Best" the result was **MKV** (YouTube's best streams are VP9/AV1 + Opus, which don't fit MP4 without re-encoding, DL-4); 1080p/720p prefer H.264/AAC → MP4. Still to check: Open file / Show in folder / Cancel by hand, Linux and macOS.
 
 ## v0.5 — Queue, settings, error handling
 

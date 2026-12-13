@@ -20,10 +20,8 @@ For the next agent picking up this repo. Read `CLAUDE.md` (rules), `docs/PRD.md`
   `releases/latest/download/…` redirect, never the REST API. Verified against real GitHub.
 - **v0.2** YouTube provider + download jobs: `Engine::validate(text)` and
   `Engine::download(url, options) -> JobHandle` (progress events, cancel kills the process tree, per-job
-  `.dropvid-*` work folder). CLI: `cargo run -p dropvid-cli -- download <url>`. The e2e test with real
-  yt-dlp/FFmpeg passes on a local HLS stream; **a real YouTube download has not been verified yet** (the
-  cloud sandbox blocks youtube.com) — try `cargo run -p dropvid-cli -- download <youtube-url> --out <dir>`
-  locally.
+  `.dropvid-*` work folder). CLI: `cargo run -p dropvid-cli -- download <url>`. A real YouTube
+  download was verified on Windows 11 through the app in v0.4.
 - **v0.3** drop zone (`app/src/lib/DropZone.svelte`, `app/src/lib/drag/*`): drag intent from
   `dataTransfer.types` only, validation through the real engine via the `validate_url` Tauri command,
   paste support, Esc reset, ARIA live region. Restyled after dqnamo's "Magnetic Drop Zone" study
@@ -36,17 +34,24 @@ Recorded in `docs/spikes/drag-drop.md`: Linux (WebKitGTK) and Windows (WebView2,
 and Explorer) verified; Edge/Firefox not checked; macOS **not tested** (no Mac). The maintainer flips
 the v0.3 release out of pre-release.
 
-## Next: v0.4 — UI ↔ engine integration
+## v0.4 — UI ↔ engine integration (in progress)
 
-See `docs/MILESTONES.md` § v0.4. Starting points:
-- `app/src-tauri/src/lib.rs` has `app_info` and `validate_url`; add `start_download`,
-  `cancel_download`, `engine_status`, `engine_update` and the `download://*` / `engine://status` events.
-  The engine is already managed as Tauri state.
-- `app/src/routes/+page.svelte` → `onlink()` is where a supported link should start a download (it only
-  logs now).
-- Keep the engine free of Tauri types; map engine events to Tauri events in `app/src-tauri`.
-- At the end: set version `0.4.0` (Cargo.toml, app/package.json, app/src-tauri/tauri.conf.json), and the
-  maintainer tags `v0.4` and publishes the release.
+Done (see `docs/MILESTONES.md` § v0.4):
+- Engine: `Engine::status()` (installed versions, no network), `Engine::with_update_events(paths, sink)`,
+  `Engine::check_updates()`.
+- Shell: `app/src-tauri/src/updates.rs` (`engine_status`, `engine_update`, `engine://status`, update
+  byte-progress throttled to 10/s) and `downloads.rs` (`start_download` re-validates, `cancel_download`,
+  `open_file` / `show_in_folder` by job id, `download://{progress,info,done,error,cancelled}`, cancel on
+  exit). Event JSON is pinned by unit tests; keep `app/src/lib/engine.ts` in step.
+- UI: `FirstRun.svelte` (EN-7), `DownloadCard.svelte`, pure state in `downloads.ts` / `engineStatus.ts`
+  (vitest), quality picker in localStorage, footer notices.
+- Verified on Windows 11: fresh install → setup → YouTube download into Downloads.
+
+Left:
+- Check by hand on Windows: Open file, Show in folder, Cancel (partials gone), offline notice.
+- Decide whether "Best" should prefer an MP4 (H.264, usually ≤ 1080p) over a higher-resolution MKV.
+- Linux and macOS runs; then version `0.4.0` (Cargo.toml, app/package.json, tauri.conf.json), and the
+  maintainer tags `v0.4`.
 
 ## Gotchas learned so far
 
@@ -57,6 +62,7 @@ See `docs/MILESTONES.md` § v0.4. Starting points:
   counter); file drags expose only `text/uri-list` and an empty payload on drop (treated as files); with
   Ctrl held `e.key` is a control character (use `e.code`).
 - yt-dlp prints post-processing progress on **stderr**; parse both pipes.
+- A job can emit events before `start_download` returns its id; the page buffers them (`addWithBacklog`).
 - In containers, killed children can linger as zombies; liveness checks in tests treat `Z` as dead.
 - `@tauri-apps/*` npm packages must stay on the same major.minor as the `tauri` crates.
 - `tauri build` needs `app/build/` first (`cd app && npm run build`).
