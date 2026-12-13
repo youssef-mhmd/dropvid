@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to build (e.g. v0.6)
+        description: Existing tag to build (e.g. v0.7)
         required: true
 
 permissions:
@@ -76,7 +76,7 @@ jobs:
           projectPath: app
           tagName: ${{ inputs.tag || github.ref_name }}
           releaseName: DropVid ${{ inputs.tag || github.ref_name }}
-          releaseBody: See the milestone notes in docs/MILESTONES.md.
+          releaseBody: "What's new: https://github.com/${{ github.repository }}/releases/tag/${{ inputs.tag || github.ref_name }}"
           releaseDraft: false
           prerelease: true
           includeUpdaterJson: true
