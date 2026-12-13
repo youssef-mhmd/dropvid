@@ -157,14 +157,14 @@ pub async fn start_download(
         other => return Err(other.message()),
     };
     let settings = settings.get();
+    let choice = choice.unwrap_or_default();
+    // Audio-only downloads go to the audio folder.
+    let quality = choice.quality.unwrap_or(settings.quality);
     let output_dir = settings
-        .output_dir()
+        .output_dir_for(quality)
         .ok_or_else(|| "Couldn't find your Downloads folder — choose one in Settings".to_owned())?;
     let mut options = settings.download_options(&output_dir);
-    let choice = choice.unwrap_or_default();
-    if let Some(q) = choice.quality {
-        options.quality = q;
-    }
+    options.quality = quality;
     if let Some(c) = choice.container {
         options.container = c;
     }

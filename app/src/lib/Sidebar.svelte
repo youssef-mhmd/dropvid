@@ -124,11 +124,15 @@
     background: var(--fill-hover);
   }
   .nav.on {
-    background: var(--fill-press);
+    background: var(--accent-soft);
     font-weight: 600;
   }
   .nav.on :global(.icon) {
     color: var(--accent-text);
+  }
+  .nav.on .count {
+    background: var(--accent);
+    color: var(--on-accent);
   }
   /* Accent marker on the selected item, as in Windows 11 navigation. */
   .nav.on::before {

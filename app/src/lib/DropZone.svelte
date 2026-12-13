@@ -13,7 +13,7 @@
   leans toward the pointer and a soft glow follows it.
 -->
 <script lang="ts">
-  import { onDestroy, type Snippet } from "svelte";
+  import { onDestroy } from "svelte";
   import { Spring, prefersReducedMotion } from "svelte/motion";
   import Icon from "./Icon.svelte";
   import { validateUrl, type SupportedLink } from "./engine";
@@ -31,15 +31,12 @@
     onlink,
     compact = false,
     pasteKey = "Ctrl+V",
-    extra,
   }: {
     onlink?: (link: SupportedLink) => void;
     /** Smaller drop zone, used when the download list is showing. */
     compact?: boolean;
     /** Shortcut shown in the idle hint: "Ctrl+V" or "⌘V". */
     pasteKey?: string;
-    /** Controls shown in the zone (the save-as defaults). */
-    extra?: Snippet;
   } = $props();
 
   let phase = $state<Phase>({ name: "idle" });
@@ -271,9 +268,6 @@
     {:else if v.hint}
       <p class="hint">{v.hint}</p>
     {/if}
-    {#if extra}
-      <div class="extra">{@render extra()}</div>
-    {/if}
   </div>
 
   {#if overlay}
@@ -323,15 +317,11 @@
       background-color 180ms var(--ease-out);
     will-change: transform;
   }
-  .extra {
-    position: relative;
-    margin-top: 28px;
-  }
 
   /* Bar above the list: tile, two lines of text, the defaults on the right. */
   [data-compact] .card {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto 1fr;
     grid-template-rows: auto auto;
     column-gap: 14px;
     min-height: 0;
@@ -354,28 +344,6 @@
     margin: 0;
     align-self: start;
   }
-  [data-compact] .extra {
-    grid-column: 3;
-    grid-row: 1 / 3;
-    align-self: center;
-    margin: 0;
-  }
-  /* Narrow page: the defaults go under the text. */
-  @container zone (max-width: 680px) {
-    [data-compact] .card {
-      grid-template-columns: auto 1fr;
-      grid-template-rows: auto auto auto;
-    }
-    [data-compact] .extra {
-      grid-column: 2;
-      grid-row: 3;
-      margin-top: 12px;
-    }
-    [data-compact] .extra :global(.defaults) {
-      justify-content: flex-start;
-    }
-  }
-
   /* Drag over the page with downloads showing. */
   .overlay {
     position: absolute;
@@ -438,8 +406,8 @@
     width: 72px;
     height: 72px;
     border-radius: 20px;
-    background: var(--surface-2);
-    color: var(--text-2);
+    background: var(--accent-soft);
+    color: var(--accent-text);
     transition:
       background-color 180ms var(--ease-out),
       color 180ms var(--ease-out);

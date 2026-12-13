@@ -29,6 +29,7 @@
   import all from "./icons/list-video.svg?raw";
   import active from "./icons/circle-arrow-down.svg?raw";
   import clock from "./icons/clock.svg?raw";
+  import checkmark from "./icons/check.svg?raw";
 
   const svgs: Record<Icon, string> = {
     download,
@@ -56,6 +57,7 @@
     all,
     active,
     clock,
+    checkmark,
   };
 
   let { name, size = 20 }: { name: Icon; size?: number } = $props();

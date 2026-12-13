@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::jobs::queue::{DEFAULT_CONCURRENT, MAX_CONCURRENT, MIN_CONCURRENT};
 use crate::jobs::{AudioFormat, Container, DownloadOptions, Quality};
 use crate::{Error, Result};
 
@@ -17,17 +16,18 @@ pub enum Theme {
     Dark,
 }
 
-/// Every field has a default, so older or partial files still load.
+/// Every field has a default, so older or partial files still load. Unknown
+/// keys (such as `max_concurrent` from before v0.6) are ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Where downloads go; `None` = the OS Downloads folder.
+    /// Where videos go; `None` = the OS Downloads folder.
     pub download_dir: Option<PathBuf>,
+    /// Where audio-only downloads go; `None` = the video folder.
+    pub audio_dir: Option<PathBuf>,
     pub quality: Quality,
     pub container: Container,
     pub audio_format: AudioFormat,
-    /// Downloads running at once, 1–4 (DL-6).
-    pub max_concurrent: usize,
     /// Start a dropped link right away; off = choose quality first (DL-2).
     pub auto_start: bool,
     pub theme: Theme,
@@ -37,10 +37,10 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             download_dir: None,
+            audio_dir: None,
             quality: Quality::default(),
             container: Container::default(),
             audio_format: AudioFormat::default(),
-            max_concurrent: DEFAULT_CONCURRENT,
             auto_start: true,
             theme: Theme::default(),
         }
@@ -75,25 +75,35 @@ impl Settings {
         crate::fsutil::write_atomic(path, &json)
     }
 
-    /// Values brought into range: concurrency clamped to 1–4, an empty
-    /// download folder treated as "not set".
+    /// Empty folders are treated as "not set".
     pub fn normalized(mut self) -> Self {
-        self.max_concurrent = self.max_concurrent.clamp(MIN_CONCURRENT, MAX_CONCURRENT);
-        if self
-            .download_dir
-            .as_ref()
-            .is_some_and(|d| d.as_os_str().is_empty())
-        {
-            self.download_dir = None;
+        for dir in [&mut self.download_dir, &mut self.audio_dir] {
+            if dir.as_ref().is_some_and(|d| d.as_os_str().is_empty()) {
+                *dir = None;
+            }
         }
         self
     }
 
-    /// The folder downloads go to: the chosen one, else the OS Downloads folder.
+    /// The folder videos go to: the chosen one, else the OS Downloads folder.
     pub fn output_dir(&self) -> Option<PathBuf> {
         self.download_dir
             .clone()
             .or_else(crate::paths::default_download_dir)
+    }
+
+    /// The folder audio-only downloads go to: the chosen one, else the video folder.
+    pub fn audio_output_dir(&self) -> Option<PathBuf> {
+        self.audio_dir.clone().or_else(|| self.output_dir())
+    }
+
+    /// The folder for a download of this quality.
+    pub fn output_dir_for(&self, quality: Quality) -> Option<PathBuf> {
+        if quality == Quality::AudioOnly {
+            self.audio_output_dir()
+        } else {
+            self.output_dir()
+        }
     }
 
     /// Download options from these settings, into `output_dir`.
@@ -125,10 +135,10 @@ mod tests {
         let path = dir.path().join("cfg").join("settings.json");
         let s = Settings {
             download_dir: Some(dir.path().join("videos")),
+            audio_dir: Some(dir.path().join("music")),
             quality: Quality::P720,
             container: Container::Mkv,
             audio_format: AudioFormat::Mp3,
-            max_concurrent: 3,
             auto_start: false,
             theme: Theme::Dark,
         };
@@ -143,18 +153,19 @@ mod tests {
     }
 
     #[test]
-    fn partial_file_fills_in_defaults_and_clamps() {
+    fn partial_or_old_file_fills_in_defaults() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
+        // `max_concurrent` was a setting before v0.6; it's ignored now.
         std::fs::write(
             &path,
-            r#"{"quality": "1080p", "max_concurrent": 9, "download_dir": "", "unknown": 1}"#,
+            r#"{"quality": "1080p", "max_concurrent": 9, "download_dir": "", "audio_dir": "", "unknown": 1}"#,
         )
         .unwrap();
         let s = Settings::load(&path);
         assert_eq!(s.quality, Quality::P1080);
-        assert_eq!(s.max_concurrent, 4);
         assert_eq!(s.download_dir, None);
+        assert_eq!(s.audio_dir, None);
         assert!(s.auto_start);
         assert_eq!(s.theme, Theme::System);
     }
@@ -165,10 +176,23 @@ mod tests {
         assert_eq!(
             v,
             serde_json::json!({
-                "download_dir": null, "quality": "best", "container": "mp4",
-                "audio_format": "m4a", "max_concurrent": 2, "auto_start": true,
+                "download_dir": null, "audio_dir": null, "quality": "best",
+                "container": "mp4", "audio_format": "m4a", "auto_start": true,
                 "theme": "system",
             })
         );
+    }
+
+    #[test]
+    fn audio_goes_to_its_own_folder_or_the_video_folder() {
+        let mut s = Settings {
+            download_dir: Some(PathBuf::from("videos")),
+            ..Settings::default()
+        };
+        assert_eq!(s.output_dir_for(Quality::P720), Some("videos".into()));
+        assert_eq!(s.output_dir_for(Quality::AudioOnly), Some("videos".into()));
+        s.audio_dir = Some(PathBuf::from("music"));
+        assert_eq!(s.output_dir_for(Quality::Best), Some("videos".into()));
+        assert_eq!(s.output_dir_for(Quality::AudioOnly), Some("music".into()));
     }
 }

@@ -52,7 +52,7 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 2. As a user, when I drag something that isn't a link (a file, an image, plain text), the window tells me it can't use it, so I don't drop by mistake.
 3. As a user, when I drag a link from a site that isn't supported, I'm told so before I drop.
 4. As a user, after dropping, I see the video title and thumbnail, then a progress bar with speed and ETA.
-5. As a user, I can pick quality (best / 1080p / 720p / audio-only) and a download folder, and those choices are remembered.
+5. As a user, I can pick quality (best / 4K / 1440p / 1080p / 720p / 480p / 360p / audio-only) and separate folders for video and audio, and those choices are remembered.
 6. As a user, I can paste a link (Ctrl/Cmd+V) instead of dragging.
 7. As a user, I can queue several downloads and cancel any of them.
 8. As a user, if the tools are being updated, I see "Updating engine…" instead of a silent pause.
@@ -84,7 +84,7 @@ v1 supports YouTube only. The engine is built so that more sites can be turned o
 | DL-3 | Progress reports: percent, downloaded/total bytes, speed, ETA, and stage (`queued` (waiting for a free slot, DL-6), `checking_updates`, `fetching_info`, `downloading_video`, `downloading_audio`, `downloading` (single combined file), `merging`, `converting` (audio extraction), `processing` (other FFmpeg fix-ups)), then a terminal `done` / `failed` / `cancelled`. Updates at most 10×/s to the UI. |
 | DL-4 | Separate video/audio streams are merged with the managed FFmpeg into MP4 (H.264/AAC where available) or MKV when MP4 isn't possible without re-encoding. Audio-only outputs M4A (or MP3 via FFmpeg if chosen). |
 | DL-5 | Output file names come from the video title, sanitized so they're valid on Windows, macOS and Linux; collisions get ` (1)`, ` (2)`… suffixes. Each job downloads into its own hidden `.dropvid-*` folder inside the output folder; only the finished file is moved out. |
-| DL-6 | Queue: up to N concurrent downloads (default 2, configurable 1–4); the rest wait. Each item can be cancelled; cancelling kills yt-dlp and the FFmpeg processes it started (Unix: process group; Windows: `taskkill /T`) and deletes the job's folder with all partial files. |
+| DL-6 | Queue: up to 5 concurrent downloads (fixed, not a setting); the rest wait. Each item can be cancelled; cancelling kills yt-dlp and the FFmpeg processes it started (Unix: process group; Windows: `taskkill /T`) and deletes the job's folder with all partial files. |
 | DL-7 | Errors from yt-dlp are mapped to plain messages (e.g. "Video is private", "Video unavailable in your region", "Network error — retry?"), with the raw log available behind a "Details" toggle. |
 | DL-8 | Finished items offer "Open file" and "Show in folder". |
 
@@ -122,7 +122,7 @@ FFmpeg assets: `ffmpeg-master-latest-{win64,winarm64}-gpl.zip`, `ffmpeg-master-l
 
 ## 6.5 Settings
 
-Download folder (default: OS Downloads folder), default quality, container preference (MP4/MKV), audio-only format (M4A/MP3), max concurrent downloads, auto-start on drop, theme (system/light/dark). Stored as a TOML/JSON file in the app config directory.
+Video folder (default: OS Downloads folder), audio folder (default: same as the video folder; audio-only downloads go here), default quality (best / 2160p / 1440p / 1080p / 720p / 480p / 360p / audio-only), container preference (MP4/MKV), audio-only format (M4A/MP3), auto-start on drop, theme (system/light/dark). The number of concurrent downloads is fixed at 5 (DL-6). Stored as a TOML/JSON file in the app config directory.
 
 ## 7. Non-functional requirements
 

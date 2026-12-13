@@ -36,7 +36,8 @@ export type Icon =
   | "monitor"
   | "all"
   | "active"
-  | "clock";
+  | "clock"
+  | "checkmark";
 
 export interface View {
   /** Big line in the drop zone. */

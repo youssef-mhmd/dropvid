@@ -1,15 +1,16 @@
 <!--
-  Settings (PRD §6.5): download folder, default quality/format, concurrent
-  downloads, auto-start, theme; engine versions with "Check now" (EN-8) and
-  "Open logs" (NF-7). Every change is saved at once.
+  Settings (PRD §6.5): video and audio folders, default quality/format,
+  auto-start, theme; engine versions with "Check now" (EN-8) and "Open logs"
+  (NF-7). Every change is saved at once. Concurrency is fixed at 5 (DL-6).
 -->
 <script lang="ts">
   import ChoicePicker from "./ChoicePicker.svelte";
   import Icon from "./Icon.svelte";
-  import { CONCURRENCY } from "./choice";
+  import Segmented from "./Segmented.svelte";
   import {
     choiceOf,
     type Choice,
+    type FolderKind,
     type Settings,
     type SettingsView,
     type Theme,
@@ -32,7 +33,7 @@
     checking: boolean;
     checkMessage: string;
     onchange: (next: Settings) => void;
-    onpickdir: () => void;
+    onpickdir: (kind: FolderKind) => void;
     oncheck: () => void;
     onopenlogs: () => void;
     onclose: () => void;
@@ -53,10 +54,10 @@
     const s = settings;
     return {
       download_dir: s.download_dir,
+      audio_dir: s.audio_dir,
       quality: s.quality,
       container: s.container,
       audio_format: s.audio_format,
-      max_concurrent: s.max_concurrent,
       auto_start: s.auto_start,
       theme: s.theme,
     };
@@ -82,113 +83,114 @@
 <svelte:window onkeydown={onKeyDown} />
 
 <section class="panel" aria-labelledby="settings-title">
-  <header>
-    <h1 id="settings-title">Settings</h1>
-    <p class="sub">Changes are saved as you make them.</p>
-  </header>
+  <div class="inner">
+    <header>
+      <h1 id="settings-title">Settings</h1>
+      <p class="sub">Changes are saved as you make them.</p>
+    </header>
 
-  <h2>Downloads</h2>
-  <div class="group">
-    <div class="row">
-      <div class="row-text">
-        <span class="label">Save to</span>
-        <span class="value" title={settings.effective_download_dir ?? ""}>
-          {settings.effective_download_dir ?? "No folder found"}
-        </span>
-      </div>
-      <div class="row-controls">
-        {#if settings.download_dir}
-          <button class="btn" onclick={() => set({ download_dir: null })}>
-            Reset
-          </button>
-        {/if}
-        <button class="btn" onclick={onpickdir}>Change…</button>
-      </div>
-    </div>
-    <div class="row">
-      <span class="label">Default quality</span>
-      <div class="row-controls">
-        <ChoicePicker value={choiceOf(settings)} onchange={setChoice} compact />
-      </div>
-    </div>
-    <div class="row">
-      <span class="label" id="concurrency-label">Downloads at once</span>
-      <div
-        class="segmented"
-        role="radiogroup"
-        aria-labelledby="concurrency-label"
-      >
-        {#each CONCURRENCY as n (n)}
-          <label class:on={settings.max_concurrent === n}>
-            <input
-              type="radio"
-              name="concurrency"
-              value={n}
-              checked={settings.max_concurrent === n}
-              onchange={() => set({ max_concurrent: n })}
-            />
-            {n}
-          </label>
-        {/each}
-      </div>
-    </div>
-    <label class="row">
-      <span class="row-text">
-        <span class="label">Start downloads right away</span>
-        <span class="value">Off: pick quality on each card, then Start</span>
-      </span>
-      <input
-        class="switch"
-        type="checkbox"
-        role="switch"
-        checked={settings.auto_start}
-        onchange={(e) => set({ auto_start: e.currentTarget.checked })}
-      />
-    </label>
-  </div>
-
-  <h2>Appearance</h2>
-  <div class="group">
-    <div class="row">
-      <span class="label" id="theme-label">Theme</span>
-      <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
-        {#each THEMES as t (t.value)}
-          <label class:on={settings.theme === t.value}>
-            <input
-              type="radio"
-              name="theme"
-              value={t.value}
-              checked={settings.theme === t.value}
-              onchange={() => set({ theme: t.value })}
-            />
-            <Icon name={t.icon} size={14} />
-            {t.label}
-          </label>
-        {/each}
-      </div>
-    </div>
-  </div>
-
-  <h2>Engine</h2>
-  <div class="group">
-    {#each engine.status?.tools ?? [] as t (t.tool)}
+    <h2>Downloads</h2>
+    <div class="group">
       <div class="row">
-        <span class="label">{toolName(t.tool)}</span>
-        <code class="value mono">{t.version ?? "not installed"}</code>
+        <div class="row-text">
+          <span class="label">Videos folder</span>
+          <span class="value" title={settings.effective_download_dir ?? ""}>
+            {settings.effective_download_dir ?? "No folder found"}
+          </span>
+        </div>
+        <div class="row-controls">
+          {#if settings.download_dir}
+            <button class="btn" onclick={() => set({ download_dir: null })}>
+              Reset
+            </button>
+          {/if}
+          <button class="btn" onclick={() => onpickdir("video")}>
+            <Icon name="folder" size={15} /> Change…
+          </button>
+        </div>
       </div>
-    {/each}
-    <div class="row">
-      <span class="value status" role="status" aria-live="polite">
-        {checkMessage || "Updates are checked before every download."}
-      </span>
-      <div class="row-controls">
-        <button class="btn" onclick={onopenlogs}>
-          <Icon name="logs" size={14} /> Logs
-        </button>
-        <button class="btn primary" onclick={oncheck} disabled={checking}>
-          <Icon name={checking ? "spinner" : "retry"} size={14} />
-          {checking ? "Checking…" : "Check now"}
-        </button>
+      <div class="row">
+        <div class="row-text">
+          <span class="label">Audio folder</span>
+          <span class="value" title={settings.effective_audio_dir ?? ""}>
+            {#if settings.audio_dir}
+              {settings.audio_dir}
+            {:else}
+              Same as videos
+            {/if}
+          </span>
+        </div>
+        <div class="row-controls">
+          {#if settings.audio_dir}
+            <button class="btn" onclick={() => set({ audio_dir: null })}>
+              Reset
+            </button>
+          {/if}
+          <button class="btn" onclick={() => onpickdir("audio")}>
+            <Icon name="folder" size={15} /> Change…
+          </button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <span class="label">Default quality</span>
+          <span class="value">For new links; each download can change it.</span>
+        </div>
+        <div class="row-controls">
+          <ChoicePicker value={choiceOf(settings)} onchange={setChoice} />
+        </div>
+      </div>
+      <label class="row">
+        <span class="row-text">
+          <span class="label">Start downloads right away</span>
+          <span class="value">Off: pick quality on each card, then Start</span>
+        </span>
+        <input
+          class="switch"
+          type="checkbox"
+          role="switch"
+          checked={settings.auto_start}
+          onchange={(e) => set({ auto_start: e.currentTarget.checked })}
+        />
+      </label>
+    </div>
+    <p class="note">Up to 5 downloads run at once; the rest wait their turn.</p>
+
+    <h2>Appearance</h2>
+    <div class="group">
+      <div class="row">
+        <span class="label">Theme</span>
+        <Segmented
+          label="Theme"
+          name="theme"
+          value={settings.theme}
+          options={THEMES}
+          onchange={(t) => set({ theme: t })}
+        />
+      </div>
+    </div>
+
+    <h2>Engine</h2>
+    <div class="group">
+      {#each engine.status?.tools ?? [] as t (t.tool)}
+        <div class="row">
+          <span class="label">{toolName(t.tool)}</span>
+          <code class="value mono">{t.version ?? "not installed"}</code>
+        </div>
+      {/each}
+      <div class="row">
+        <span class="value status" role="status" aria-live="polite">
+          {checkMessage || "Updates are checked before every download."}
+        </span>
+        <div class="row-controls">
+          <button class="btn" onclick={onopenlogs}>
+            <Icon name="logs" size={15} /> Logs
+          </button>
+          <button class="btn primary" onclick={oncheck} disabled={checking}>
+            <Icon name={checking ? "spinner" : "retry"} size={15} />
+            {checking ? "Checking…" : "Check now"}
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -198,12 +200,19 @@
   .panel {
     flex: 1;
     min-height: 0;
-    padding: 24px 32px 32px;
+    padding: var(--page-pad-y) var(--page-pad-x) 40px;
     overflow-y: auto;
     font-size: 0.875rem;
   }
-  .panel > * {
-    max-width: 720px;
+  /* Same column as the downloads page, so switching pages doesn't jump. */
+  .inner {
+    max-width: var(--page-max);
+    margin: 0 auto;
+  }
+  .note {
+    margin: 8px 2px 0;
+    color: var(--text-2);
+    font-size: 0.8125rem;
   }
   header {
     margin-bottom: 8px;
@@ -290,7 +299,8 @@
     cursor: default;
   }
   .btn:hover {
-    background: var(--surface-2);
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
   }
   .btn.primary {
     border-color: transparent;
@@ -302,49 +312,6 @@
   }
   .btn:disabled {
     opacity: 0.65;
-  }
-
-  /* Segmented control over real radio buttons. */
-  .segmented {
-    display: inline-flex;
-    padding: 2px;
-    border-radius: 8px;
-    background: var(--surface-2);
-  }
-  .segmented label {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 28px;
-    height: 28px;
-    padding: 0 12px;
-    justify-content: center;
-    border-radius: 6px;
-    color: var(--text-2);
-    font-variant-numeric: tabular-nums;
-    transition:
-      background-color 150ms var(--ease-out),
-      color 150ms var(--ease-out);
-  }
-  .segmented label:hover {
-    color: var(--text-1);
-  }
-  .segmented label.on {
-    background: var(--surface);
-    box-shadow: var(--shadow-md);
-    color: var(--text-1);
-    font-weight: 500;
-  }
-  .segmented input {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-    opacity: 0;
-  }
-  .segmented label:has(input:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 1px;
   }
 
   /* Switch on a native checkbox. */
@@ -381,8 +348,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .switch,
-    .switch::after,
-    .segmented label {
+    .switch::after {
       transition: none;
     }
   }

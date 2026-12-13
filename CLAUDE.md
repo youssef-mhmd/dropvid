@@ -36,7 +36,8 @@ app/                     Tauri v2 app
     lib/DropZone.svelte  drag/drop/paste handling; lib/DragInspector.svelte (Ctrl+Shift+D) records drag data
     lib/engine.ts        typed wrappers for Tauri commands and events (keep in step with src-tauri)
     lib/downloads.ts     download list state (pure, tested); lib/engineStatus.ts footer/first-run wording
-    lib/*.svelte         TitleBar, Sidebar, DownloadCard (list row), FirstRun, SettingsPanel, ChoicePicker
+    lib/*.svelte         TitleBar, Sidebar, DownloadCard (list row), FirstRun, SettingsPanel, ChoicePicker,
+                         Select (rounded dropdown, list portalled to <body>), Segmented (sliding-thumb radio group)
   src-tauri/             Rust shell: downloads.rs, updates.rs, settings.rs (commands + events), lib.rs (setup)
 docs/                    PRD, milestones, spikes/, HANDOFF.md (current state for the next agent)
 brand/                   logo masters (build_logo.py → logo/), app-icon/, web/, README.md (colours, usage)

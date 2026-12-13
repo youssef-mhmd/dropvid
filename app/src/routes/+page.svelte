@@ -43,6 +43,7 @@
     type AppInfo,
     type Choice,
     type DownloadEvent,
+    type FolderKind,
     type Settings,
     type SettingsView,
     type SupportedLink,
@@ -85,11 +86,16 @@
     if (tally.failed > 0) parts.push(`${tally.failed} failed`);
     return parts.join(" · ");
   });
-  const folderName = $derived(
-    settings?.effective_download_dir
-      ? fileName(settings.effective_download_dir)
-      : "Downloads",
+  /** New downloads of the saved quality go to this folder. */
+  const folderKind = $derived<FolderKind>(
+    settings?.quality === "audio" ? "audio" : "video",
   );
+  const folderPath = $derived(
+    folderKind === "audio"
+      ? (settings?.effective_audio_dir ?? null)
+      : (settings?.effective_download_dir ?? null),
+  );
+  const folderName = $derived(folderPath ? fileName(folderPath) : "Downloads");
   const unlisten: (() => void)[] = [];
 
   const TITLES: Record<Filter, string> = {
@@ -160,11 +166,16 @@
     }
   }
 
-  async function pickDir() {
+  async function pickDir(kind: FolderKind) {
     if (!settings) return;
     try {
-      const dir = await pickDownloadDir();
-      if (dir) await save({ ...settings, download_dir: dir });
+      const dir = await pickDownloadDir(kind);
+      if (!dir) return;
+      await save(
+        kind === "audio"
+          ? { ...settings, audio_dir: dir }
+          : { ...settings, download_dir: dir },
+      );
     } catch (err) {
       errorText = String(err);
     }
@@ -284,10 +295,26 @@
               <h1>{TITLES[filter]}</h1>
               <p class="sub">{summary}</p>
             </div>
-            {#if finished > 0}
-              <button class="ghost" onclick={clearFinished}>
-                <Icon name="clear" size={16} /> Clear finished
-              </button>
+            {#if settings}
+              <div class="defaults" role="group" aria-label="New downloads">
+                <span class="lead">Save as</span>
+                <ChoicePicker
+                  value={choiceOf(settings)}
+                  onchange={saveChoice}
+                />
+                <span class="lead">to</span>
+                <button
+                  class="chip"
+                  onclick={() => pickDir(folderKind)}
+                  title={folderPath ?? "Choose a folder"}
+                  aria-label="{folderKind === 'audio'
+                    ? 'Audio'
+                    : 'Video'} folder: {folderName}. Change"
+                >
+                  <Icon name="folder" size={16} />
+                  <span class="chip-text">{folderName}</span>
+                </button>
+              </div>
             {/if}
           </header>
 
@@ -295,7 +322,6 @@
             {onlink}
             compact={items.length > 0}
             pasteKey={os === "macos" ? "⌘V" : "Ctrl+V"}
-            extra={settings ? defaults : undefined}
           />
 
           {#if errorText}
@@ -314,6 +340,13 @@
 
           {#if items.length > 0}
             <section class="list-wrap" aria-label={TITLES[filter]}>
+              {#if finished > 0}
+                <div class="list-head">
+                  <button class="ghost" onclick={clearFinished}>
+                    <Icon name="clear" size={16} /> Clear finished
+                  </button>
+                </div>
+              {/if}
               {#if visible.length > 0}
                 <ul class="list">
                   {#each visible as item (item.id)}
@@ -347,25 +380,6 @@
     </main>
   </div>
 </div>
-
-{#snippet defaults()}
-  {#if settings}
-    <div class="defaults">
-      <span class="lead">Save as</span>
-      <ChoicePicker value={choiceOf(settings)} onchange={saveChoice} compact />
-      <span class="lead">in</span>
-      <button
-        class="chip"
-        onclick={pickDir}
-        title={settings.effective_download_dir ?? "Choose a folder"}
-        aria-label="Download folder: {folderName}. Change"
-      >
-        <Icon name="folder" size={16} />
-        <span class="chip-text">{folderName}</span>
-      </button>
-    </div>
-  {/if}
-{/snippet}
 
 <div class="sr-only" role="status" aria-live="polite">{announce}</div>
 
@@ -428,6 +442,11 @@
     --radius-md: 10px;
     --radius-sm: 7px;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    /* One centred column for every page; grows with the window up to a max. */
+    --page-max: 1080px;
+    --page-pad-x: clamp(24px, 3vw, 48px);
+    --page-pad-y: clamp(20px, 3.2vh, 36px);
+    accent-color: var(--accent);
 
     /* Radix scales, still used by the drag inspector. */
     --gray-1: #fcfcfc;
@@ -496,6 +515,9 @@
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
+  :global(::selection) {
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
+  }
   :global(*) {
     scrollbar-width: thin;
     scrollbar-color: var(--border-strong) transparent;
@@ -538,22 +560,31 @@
     padding: 8px 24px 24px;
   }
 
+  /*
+   * Full-width page; its parts sit in a centred column (--page-max). The list
+   * pads instead of margins so its scrollbar stays at the window edge.
+   */
   .page {
+    --gutter: max(var(--page-pad-x), calc((100% - var(--page-max)) / 2));
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
     gap: 16px;
-    padding: 24px 32px 0;
+    padding-top: var(--page-pad-y);
+  }
+  .page > :global(:not(.list-wrap)) {
+    margin-inline: var(--gutter);
   }
   .page.hero {
-    padding-bottom: 24px;
+    padding-bottom: var(--page-pad-y);
   }
   .page-head {
     display: flex;
-    align-items: flex-end;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px 24px;
   }
   .heading {
     min-width: 0;
@@ -586,15 +617,15 @@
     cursor: default;
   }
   .ghost:hover {
-    background: var(--fill-hover);
-    color: var(--text-1);
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
 
+  /* Save-as defaults for new links, top right of the page. */
   .defaults {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 8px;
     font-size: 0.875rem;
     color: var(--text-2);
@@ -607,19 +638,26 @@
     align-items: center;
     gap: 6px;
     max-width: 14rem;
-    height: 28px;
+    height: 30px;
     padding: 0 12px 0 10px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: 999px;
     background: var(--surface);
     box-shadow: var(--shadow-sm);
     color: var(--text-1);
     font-size: 0.8125rem;
+    font-weight: 500;
     cursor: default;
-    transition: background-color 120ms;
+    transition:
+      background-color 120ms,
+      border-color 120ms;
+  }
+  .chip :global(.icon) {
+    color: var(--accent-text);
   }
   .chip:hover {
-    background: var(--surface-2);
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
   }
   .chip-text {
     overflow: hidden;
@@ -661,9 +699,13 @@
     container: list / inline-size;
     flex: 1;
     min-height: 0;
-    margin: 0 -32px;
-    padding: 0 32px 24px;
+    padding: 0 var(--gutter) var(--page-pad-y);
     overflow-y: auto;
+  }
+  .list-head {
+    display: flex;
+    justify-content: flex-end;
+    margin: -8px 0 6px;
   }
   .list {
     margin: 0;

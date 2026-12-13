@@ -35,7 +35,7 @@ enum Command {
     Download {
         /// A link, or text containing one.
         text: String,
-        /// best, 1080p, 720p or audio.
+        /// best, 2160p, 1440p, 1080p, 720p, 480p, 360p or audio.
         #[arg(short, long, default_value = "best")]
         quality: Quality,
         /// Audio-only format: m4a or mp3.

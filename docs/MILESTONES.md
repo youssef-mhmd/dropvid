@@ -120,6 +120,8 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 > Covered by automated tests (queue order and limits, cancel while queued and mid-download, "Video is private", settings round-trip; green on all three OSes in CI) and checked by hand in the app on Windows 11 by the maintainer: five links at once (2 run, 3 wait), cancel, a private video, theme switching, the folder picker, settings after a restart. Linux and macOS app runs still to do — hence pre-release. Version `0.5.0`.
 
+> Changed after v0.5: downloads at once is fixed at 5 and is no longer a setting (DL-6); audio-only downloads have their own folder (falls back to the video folder); quality presets add 4K, 1440p, 480p and 360p. The Save-as pickers moved to the page header.
+
 ## v1.0 — Hardening & release
 
 - [ ] Measure and meet NF-2 (cold start < 1 s, idle < 80 MB, drag feedback < 50 ms).

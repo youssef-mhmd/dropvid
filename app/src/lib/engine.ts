@@ -96,7 +96,8 @@ export function onEngineEvent(
 
 // ---- Downloads (src-tauri/src/downloads.rs) ----
 
-export type Quality = "best" | "1080p" | "720p" | "audio";
+export type Quality =
+  "best" | "2160p" | "1440p" | "1080p" | "720p" | "480p" | "360p" | "audio";
 /** Video file format. MP4 falls back to MKV only if the streams can't fit (DL-4). */
 export type Container = "mp4" | "mkv";
 /** Audio-only file format. */
@@ -208,21 +209,24 @@ export type Theme = "system" | "light" | "dark";
 
 /** Mirrors `dropvid_engine::Settings`. */
 export type Settings = {
-  /** null = the OS Downloads folder. */
+  /** Videos; null = the OS Downloads folder. */
   download_dir: string | null;
+  /** Audio-only downloads; null = the video folder. */
+  audio_dir: string | null;
   quality: Quality;
   container: Container;
   audio_format: AudioFormat;
-  /** 1–4. */
-  max_concurrent: number;
   auto_start: boolean;
   theme: Theme;
 };
 
-/** Settings plus the folder downloads actually go to. */
+/** Settings plus the folders downloads actually go to. */
 export type SettingsView = Settings & {
   effective_download_dir: string | null;
+  effective_audio_dir: string | null;
 };
+
+export type FolderKind = "video" | "audio";
 
 export function getSettings(): Promise<SettingsView> {
   return invoke<SettingsView>("get_settings");
@@ -233,9 +237,11 @@ export function updateSettings(settings: Settings): Promise<SettingsView> {
   return invoke<SettingsView>("update_settings", { settings });
 }
 
-/** Native folder picker; null if cancelled. */
-export function pickDownloadDir(): Promise<string | null> {
-  return invoke<string | null>("pick_download_dir");
+/** Native folder picker for the video or audio folder; null if cancelled. */
+export function pickDownloadDir(
+  kind: FolderKind = "video",
+): Promise<string | null> {
+  return invoke<string | null>("pick_download_dir", { kind });
 }
 
 export function openLogs(): Promise<void> {

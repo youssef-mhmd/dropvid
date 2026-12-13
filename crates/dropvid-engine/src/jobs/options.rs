@@ -5,18 +5,42 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// Quality presets (PRD story 5).
+/// Quality presets (PRD story 5, DL-4). A height preset takes the best stream
+/// at or below that height, so a 720p video asked for at 1080p still downloads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Quality {
     #[default]
     #[serde(rename = "best")]
     Best,
+    #[serde(rename = "2160p")]
+    P2160,
+    #[serde(rename = "1440p")]
+    P1440,
     #[serde(rename = "1080p")]
     P1080,
     #[serde(rename = "720p")]
     P720,
+    #[serde(rename = "480p")]
+    P480,
+    #[serde(rename = "360p")]
+    P360,
     #[serde(rename = "audio")]
     AudioOnly,
+}
+
+impl Quality {
+    /// The height cap of a resolution preset; `None` for Best and audio only.
+    pub fn max_height(self) -> Option<u32> {
+        match self {
+            Self::P2160 => Some(2160),
+            Self::P1440 => Some(1440),
+            Self::P1080 => Some(1080),
+            Self::P720 => Some(720),
+            Self::P480 => Some(480),
+            Self::P360 => Some(360),
+            Self::Best | Self::AudioOnly => None,
+        }
+    }
 }
 
 impl std::str::FromStr for Quality {
@@ -24,11 +48,15 @@ impl std::str::FromStr for Quality {
     fn from_str(s: &str) -> Result<Self, String> {
         match s.to_ascii_lowercase().as_str() {
             "best" => Ok(Self::Best),
+            "2160p" | "2160" | "4k" => Ok(Self::P2160),
+            "1440p" | "1440" | "2k" => Ok(Self::P1440),
             "1080p" | "1080" => Ok(Self::P1080),
             "720p" | "720" => Ok(Self::P720),
+            "480p" | "480" => Ok(Self::P480),
+            "360p" | "360" => Ok(Self::P360),
             "audio" | "audio-only" => Ok(Self::AudioOnly),
             other => Err(format!(
-                "unknown quality {other:?} (best, 1080p, 720p, audio)"
+                "unknown quality {other:?} (best, 2160p, 1440p, 1080p, 720p, 480p, 360p, audio)"
             )),
         }
     }
@@ -139,12 +167,13 @@ pub(crate) fn ytdlp_args(input: &ArgsInput<'_>) -> Vec<OsString> {
             push("--merge-output-format");
             push(merge);
         }
-        Quality::P1080 | Quality::P720 => {
-            let height = if input.options.quality == Quality::P1080 {
-                1080
-            } else {
-                720
-            };
+        Quality::P2160
+        | Quality::P1440
+        | Quality::P1080
+        | Quality::P720
+        | Quality::P480
+        | Quality::P360 => {
+            let height = input.options.quality.max_height().unwrap_or(1080);
             // Prefer ≤ height, then H.264/AAC so MP4 needs no re-encode.
             let sort = format!("res:{height},vcodec:h264,acodec:aac");
             for a in [
@@ -278,6 +307,19 @@ mod tests {
         );
         assert_eq!(value_of(&args, "--merge-output-format"), Some("mkv"));
 
+        o.quality = Quality::P2160;
+        let args = build(&o);
+        assert_eq!(
+            value_of(&args, "-S"),
+            Some("res:2160,vcodec:h264,acodec:aac")
+        );
+        o.quality = Quality::P360;
+        let args = build(&o);
+        assert_eq!(
+            value_of(&args, "-S"),
+            Some("res:360,vcodec:h264,acodec:aac")
+        );
+
         o.quality = Quality::AudioOnly;
         o.audio_format = AudioFormat::Mp3;
         let args = build(&o);
@@ -290,7 +332,10 @@ mod tests {
     fn parses_cli_values() {
         assert_eq!("720p".parse::<Quality>(), Ok(Quality::P720));
         assert_eq!("AUDIO".parse::<Quality>(), Ok(Quality::AudioOnly));
-        assert!("4k".parse::<Quality>().is_err());
+        assert_eq!("4K".parse::<Quality>(), Ok(Quality::P2160));
+        assert_eq!("1440".parse::<Quality>(), Ok(Quality::P1440));
+        assert_eq!("480p".parse::<Quality>(), Ok(Quality::P480));
+        assert!("8k".parse::<Quality>().is_err());
         assert_eq!("mp3".parse::<AudioFormat>(), Ok(AudioFormat::Mp3));
     }
 }

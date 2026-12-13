@@ -105,7 +105,7 @@
 
   <div class="side">
     {#if item.state === "pending" && item.choice}
-      <ChoicePicker value={item.choice} onchange={onchoice} compact />
+      <ChoicePicker value={item.choice} onchange={onchoice} />
     {/if}
     {#if item.state === "pending"}
       <button class="btn primary" onclick={onstart}>
@@ -309,7 +309,8 @@
     transition: background-color 120ms;
   }
   .btn:hover {
-    background: var(--surface-2);
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
   }
   .btn.primary {
     border-color: transparent;

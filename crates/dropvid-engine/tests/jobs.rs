@@ -480,7 +480,8 @@ async fn next_stage(job: &mut JobHandle) -> Stage {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn queue_runs_two_at_a_time_in_order() {
     let f = fixture().await;
-    assert_eq!(f.engine.max_concurrent(), 2, "default (DL-6)");
+    assert_eq!(f.engine.max_concurrent(), 5, "default (DL-6)");
+    f.engine.set_max_concurrent(2);
     let jobs: Vec<Recorder> = (1..=4)
         .map(|n| Recorder::new(f.start(&format!("hold-{n}"))))
         .collect();

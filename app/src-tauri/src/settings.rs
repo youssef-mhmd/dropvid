@@ -1,12 +1,13 @@
 //! Settings for the UI: `get_settings`, `update_settings`, `pick_download_dir`,
 //! `open_logs` (PRD §6.5, EN-8, NF-7). The file format lives in the engine.
+//! Concurrency is fixed at 5 (DL-6): the engine's default, not a setting.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dropvid_engine::settings::Theme;
 use dropvid_engine::{Engine, Settings};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -31,10 +32,8 @@ impl SettingsState {
     }
 }
 
-/// Applies settings that act immediately: concurrency (DL-6) and theme.
+/// Applies settings that act immediately: the window theme.
 pub fn apply(app: &AppHandle, settings: &Settings) {
-    app.state::<Engine>()
-        .set_max_concurrent(settings.max_concurrent);
     let theme = match settings.theme {
         Theme::System => None,
         Theme::Light => Some(tauri::Theme::Light),
@@ -52,15 +51,27 @@ pub fn apply(app: &AppHandle, settings: &Settings) {
 pub struct SettingsView {
     #[serde(flatten)]
     settings: Settings,
-    /// The folder downloads actually go to (the chosen one or Downloads).
+    /// The folder videos actually go to (the chosen one or Downloads).
     effective_download_dir: Option<PathBuf>,
+    /// The folder audio actually goes to (the chosen one or the video folder).
+    effective_audio_dir: Option<PathBuf>,
 }
 
 fn view(settings: Settings) -> SettingsView {
     SettingsView {
         effective_download_dir: settings.output_dir(),
+        effective_audio_dir: settings.audio_output_dir(),
         settings,
     }
+}
+
+/// Which folder the picker is for.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderKind {
+    #[default]
+    Video,
+    Audio,
 }
 
 #[tauri::command]
@@ -85,15 +96,23 @@ pub fn update_settings(
     Ok(view(settings))
 }
 
-/// Native folder picker for the download folder. `None` if cancelled.
+/// Native folder picker for the video or audio folder. `None` if cancelled.
 #[tauri::command]
-pub async fn pick_download_dir(app: AppHandle) -> Result<Option<PathBuf>, String> {
-    let start = app.state::<SettingsState>().get().output_dir();
+pub async fn pick_download_dir(
+    app: AppHandle,
+    kind: Option<FolderKind>,
+) -> Result<Option<PathBuf>, String> {
+    let kind = kind.unwrap_or_default();
+    let current = app.state::<SettingsState>().get();
+    let (start, title) = match kind {
+        FolderKind::Video => (current.output_dir(), "Choose where DropVid saves videos"),
+        FolderKind::Audio => (
+            current.audio_output_dir(),
+            "Choose where DropVid saves audio",
+        ),
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        let mut dialog = app
-            .dialog()
-            .file()
-            .set_title("Choose where DropVid saves videos");
+        let mut dialog = app.dialog().file().set_title(title);
         if let Some(dir) = start {
             dialog = dialog.set_directory(dir);
         }
@@ -129,9 +148,10 @@ mod tests {
         assert_eq!(
             v,
             serde_json::json!({
-                "download_dir": "videos", "quality": "best", "container": "mp4",
-                "audio_format": "m4a", "max_concurrent": 2, "auto_start": true,
+                "download_dir": "videos", "audio_dir": null, "quality": "best",
+                "container": "mp4", "audio_format": "m4a", "auto_start": true,
                 "theme": "system", "effective_download_dir": "videos",
+                "effective_audio_dir": "videos",
             })
         );
     }

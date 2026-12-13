@@ -5,10 +5,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tokio::sync::Notify;
 
-/// Allowed range for the number of concurrent downloads (PRD DL-6, §6.5).
+/// Concurrent downloads: fixed at 5 in the app (PRD DL-6); the range exists so
+/// tests and the CLI can run with fewer.
 pub const MIN_CONCURRENT: usize = 1;
-pub const MAX_CONCURRENT: usize = 4;
-pub const DEFAULT_CONCURRENT: usize = 2;
+pub const MAX_CONCURRENT: usize = 5;
+pub const DEFAULT_CONCURRENT: usize = 5;
 
 /// First-in, first-out limiter whose limit can change while jobs wait.
 #[derive(Debug)]
@@ -48,7 +49,7 @@ impl Queue {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Changes the limit (clamped to 1–4). Raising it starts waiting jobs at once;
+    /// Changes the limit (clamped to 1–5). Raising it starts waiting jobs at once;
     /// lowering it lets running jobs finish.
     pub fn set_limit(&self, limit: usize) {
         self.state().limit = clamp(limit);
@@ -272,9 +273,9 @@ mod tests {
     #[test]
     fn limit_is_clamped() {
         assert_eq!(Queue::new(0).limit(), 1);
-        assert_eq!(Queue::new(9).limit(), 4);
+        assert_eq!(Queue::new(9).limit(), 5);
         let q = Queue::default();
-        assert_eq!(q.limit(), 2);
+        assert_eq!(q.limit(), 5);
         q.set_limit(3);
         assert_eq!(q.limit(), 3);
     }
