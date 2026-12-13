@@ -196,7 +196,10 @@ pub(crate) fn spawn(updater: Arc<Updater>, queue: Arc<Queue>, spec: JobSpec) -> 
         stage: None,
         last_progress: None,
     };
-    tokio::spawn(job.run(updater, queue, spec));
+    // Take the place in line now, not inside the task: tasks may start in any
+    // order, but the queue must follow the order downloads were requested.
+    let entry = queue.join();
+    tokio::spawn(job.run(updater, entry, spec));
     JobHandle {
         id,
         events: rx,
@@ -218,10 +221,10 @@ enum Outcome {
 }
 
 impl Job {
-    async fn run(mut self, updater: Arc<Updater>, queue: Arc<Queue>, spec: JobSpec) {
+    async fn run(mut self, updater: Arc<Updater>, entry: queue::Entry, spec: JobSpec) {
         let id = spec.id;
         tracing::info!(%id, url = %spec.url.url(), quality = ?spec.options.quality, "job started");
-        let outcome = self.execute(&updater, &queue, spec).await;
+        let outcome = self.execute(&updater, entry, spec).await;
         let event = match outcome {
             Outcome::Done(path) => {
                 tracing::info!(%id, path = %path.display(), "job done");
@@ -239,10 +242,10 @@ impl Job {
         let _ = self.tx.send(event);
     }
 
-    async fn execute(&mut self, updater: &Updater, queue: &Arc<Queue>, spec: JobSpec) -> Outcome {
+    async fn execute(&mut self, updater: &Updater, entry: queue::Entry, spec: JobSpec) -> Outcome {
         // DL-6: wait for a slot first, so a job that waited still gets a fresh
         // update check when its turn comes. Held until the job ends.
-        let _slot = match queue.join() {
+        let _slot = match entry {
             queue::Entry::Ready(slot) => slot,
             queue::Entry::Waiting(waiter) => {
                 self.set_stage(Stage::Queued);
