@@ -8,9 +8,9 @@ For the next agent picking up this repo. Read `CLAUDE.md` (rules), `docs/PRD.md`
 - All work is on branch **`main`** (the repo's default).
 - Milestones are versions: v0.0 … v0.5, v0.7, then v1.0 (rule in `CLAUDE.md`). GitHub has a milestone per
   version; v0.0–v0.2 are closed, v0.3–v1.0 open.
-- Code version is `0.7.0`. GitHub has one release, **v0.7** (pre-release, installers built by `release.yml`); the
-  older releases were deleted, their tags v0.0–v0.3 kept. Installed apps update only from a release marked latest,
-  so self-update starts working once the maintainer flips v0.7 (or a later release) to latest.
+- Code version is `0.7.0`. GitHub has one release, **v0.7**, marked Latest (installers built by `release.yml`); the
+  older releases were deleted, their tags v0.0–v0.3 kept. Installed apps update only from the release marked latest:
+  `release.yml` publishes new versions as pre-releases, and they reach users once the maintainer marks them latest.
 
 ## What's done
 

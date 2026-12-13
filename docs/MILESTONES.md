@@ -12,7 +12,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 | v0.3 ✅ | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
 | v0.4 ✅ pre-release | UI ↔ engine integration | Drop a link → video on disk, with progress in the UI |
 | v0.5 ✅ pre-release | Queue, settings, error handling | Multi-download, cancel, settings persisted, friendly errors |
-| v0.7 ✅ pre-release | Redesign, playlists & channels, self-update | New desktop UI, browse and pick from playlists/channels, DropVid updates itself from signed GitHub releases |
+| v0.7 ✅ | Redesign, playlists & channels, self-update | New desktop UI, browse and pick from playlists/channels, DropVid updates itself from signed GitHub releases |
 | v1.0 | Hardening & release | Signed installers, perf targets met, docs |
 
 ---
