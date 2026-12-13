@@ -38,10 +38,14 @@
     onclose: () => void;
   } = $props();
 
-  const THEMES: { value: Theme; label: string }[] = [
-    { value: "system", label: "System" },
-    { value: "light", label: "Light" },
-    { value: "dark", label: "Dark" },
+  const THEMES: {
+    value: Theme;
+    label: string;
+    icon: "monitor" | "sun" | "moon";
+  }[] = [
+    { value: "system", label: "System", icon: "monitor" },
+    { value: "light", label: "Light", icon: "sun" },
+    { value: "dark", label: "Dark", icon: "moon" },
   ];
 
   /** The stored settings, without the view-only field. */
@@ -79,88 +83,116 @@
 
 <section class="panel" aria-labelledby="settings-title">
   <header>
-    <h1 id="settings-title">Settings</h1>
-    <button class="close" onclick={onclose} aria-label="Close settings">
-      <Icon name="x" size={14} />
+    <button class="back" onclick={onclose}>
+      <Icon name="back" size={16} /> Back
     </button>
+    <h1 id="settings-title">Settings</h1>
   </header>
 
+  <h2>Downloads</h2>
   <div class="group">
-    <h2>Downloads</h2>
-    <div class="row column">
-      <span class="label">Save to</span>
-      <code class="path" title={settings.effective_download_dir ?? ""}>
-        {settings.effective_download_dir ?? "No folder found"}
-      </code>
-      <div class="buttons">
-        <button onclick={onpickdir}>
-          <Icon name="folder" size={13} /> Change…
-        </button>
+    <div class="row">
+      <div class="row-text">
+        <span class="label">Save to</span>
+        <span class="value" title={settings.effective_download_dir ?? ""}>
+          {settings.effective_download_dir ?? "No folder found"}
+        </span>
+      </div>
+      <div class="row-controls">
         {#if settings.download_dir}
-          <button onclick={() => set({ download_dir: null })}>
-            Use Downloads folder
+          <button class="btn" onclick={() => set({ download_dir: null })}>
+            Reset
           </button>
         {/if}
+        <button class="btn" onclick={onpickdir}>Change…</button>
       </div>
     </div>
-    <div class="row pickers">
-      <ChoicePicker value={choiceOf(settings)} onchange={setChoice} />
+    <div class="row">
+      <span class="label">Default quality</span>
+      <div class="row-controls">
+        <ChoicePicker value={choiceOf(settings)} onchange={setChoice} compact />
+      </div>
     </div>
-    <label class="row">
-      <span class="label">Downloads at once</span>
-      <select
-        value={settings.max_concurrent}
-        onchange={(e) => set({ max_concurrent: Number(e.currentTarget.value) })}
+    <div class="row">
+      <span class="label" id="concurrency-label">Downloads at once</span>
+      <div
+        class="segmented"
+        role="radiogroup"
+        aria-labelledby="concurrency-label"
       >
         {#each CONCURRENCY as n (n)}
-          <option value={n}>{n}</option>
+          <label class:on={settings.max_concurrent === n}>
+            <input
+              type="radio"
+              name="concurrency"
+              value={n}
+              checked={settings.max_concurrent === n}
+              onchange={() => set({ max_concurrent: n })}
+            />
+            {n}
+          </label>
         {/each}
-      </select>
-    </label>
-    <label class="row check">
+      </div>
+    </div>
+    <label class="row">
+      <span class="row-text">
+        <span class="label">Start downloads right away</span>
+        <span class="value">Off: pick quality on each card, then Start</span>
+      </span>
       <input
+        class="switch"
         type="checkbox"
+        role="switch"
         checked={settings.auto_start}
         onchange={(e) => set({ auto_start: e.currentTarget.checked })}
       />
-      <span>
-        Start downloading as soon as a link is dropped
-        <small>Off: choose quality and format on the card first</small>
-      </span>
     </label>
   </div>
 
+  <h2>Appearance</h2>
   <div class="group">
-    <h2>Appearance</h2>
-    <label class="row">
-      <span class="label">Theme</span>
-      <select
-        value={settings.theme}
-        onchange={(e) => set({ theme: e.currentTarget.value as Theme })}
-      >
+    <div class="row">
+      <span class="label" id="theme-label">Theme</span>
+      <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
         {#each THEMES as t (t.value)}
-          <option value={t.value}>{t.label}</option>
+          <label class:on={settings.theme === t.value}>
+            <input
+              type="radio"
+              name="theme"
+              value={t.value}
+              checked={settings.theme === t.value}
+              onchange={() => set({ theme: t.value })}
+            />
+            <Icon name={t.icon} size={14} />
+            {t.label}
+          </label>
         {/each}
-      </select>
-    </label>
+      </div>
+    </div>
   </div>
 
+  <h2>Engine</h2>
   <div class="group">
-    <h2>Engine</h2>
-    <dl>
-      {#each engine.status?.tools ?? [] as t (t.tool)}
-        <dt>{toolName(t.tool)}</dt>
-        <dd><code>{t.version ?? "not installed"}</code></dd>
-      {/each}
-    </dl>
-    <div class="buttons">
-      <button onclick={oncheck} disabled={checking}>
-        <Icon name={checking ? "spinner" : "retry"} size={13} />
-        {checking ? "Checking…" : "Check now"}
-      </button>
-      <button onclick={onopenlogs}>Open logs</button>
+    {#each engine.status?.tools ?? [] as t (t.tool)}
+      <div class="row">
+        <span class="label">{toolName(t.tool)}</span>
+        <code class="value mono">{t.version ?? "not installed"}</code>
+      </div>
+    {/each}
+    <div class="row">
+      <span class="value status" role="status" aria-live="polite">
+        {checkMessage || "Updates are checked before every download."}
+      </span>
+      <div class="row-controls">
+        <button class="btn" onclick={onopenlogs}>
+          <Icon name="logs" size={14} /> Logs
+        </button>
+        <button class="btn primary" onclick={oncheck} disabled={checking}>
+          <Icon name={checking ? "spinner" : "retry"} size={14} />
+          {checking ? "Checking…" : "Check now"}
+        </button>
+      </div>
     </div>
-    <p class="message" role="status" aria-live="polite">{checkMessage}</p>
   </div>
 </section>
 
@@ -168,121 +200,207 @@
   .panel {
     flex: 1;
     min-height: 0;
+    margin: 0 -16px;
+    padding: 0 16px 8px;
     overflow-y: auto;
-    padding: 16px;
-    border: 1px solid var(--gray-4);
-    border-radius: 18px;
-    background: var(--gray-1);
-    font-size: 0.8rem;
+    font-size: 0.8125rem;
   }
   header {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
+    height: 36px;
+    margin-bottom: 4px;
   }
   h1 {
     margin: 0;
-    font-size: 1rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.008em;
+  }
+  .back {
+    position: absolute;
+    left: -6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 28px;
+    padding: 0 8px 0 4px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--accent-text);
+    cursor: default;
+  }
+  .back:hover {
+    background: var(--fill-hover);
   }
   h2 {
-    margin: 0 0 8px;
-    font-family: var(--font-mono);
-    font-size: 0.65rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--gray-11);
+    margin: 16px 4px 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-2);
   }
+
+  /* Grouped inset list. */
   .group {
-    margin-top: 16px;
-    padding-top: 12px;
-    border-top: 1px solid var(--gray-4);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
   }
   .row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-  .row.column {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .row.pickers {
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 14px;
+    gap: 8px 12px;
+    min-height: 44px;
+    padding: 8px 12px;
+    box-sizing: border-box;
   }
-  .row.check {
-    align-items: flex-start;
+  .row + .row {
+    border-top: 1px solid var(--border);
   }
-  .label {
-    color: var(--gray-11);
+  .row-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
   }
-  small {
-    display: block;
-    color: var(--gray-11);
-  }
-  .path {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.72rem;
-  }
-  .buttons {
+  .row-controls {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
+    margin-left: auto;
   }
-  dl {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 4px 12px;
-    margin: 0 0 10px;
+  .label {
+    color: var(--text-1);
   }
-  dt {
-    color: var(--gray-11);
-  }
-  dd {
-    margin: 0;
+  .value {
+    color: var(--text-2);
+    font-size: 0.75rem;
     overflow-wrap: anywhere;
   }
-  code {
+  .mono {
     font-family: var(--font-mono);
   }
-  .message {
-    margin: 8px 0 0;
-    min-height: 1em;
-    color: var(--gray-11);
+  .status {
+    flex: 1;
+    min-width: 10rem;
   }
-  button,
-  select {
+
+  .btn {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 3px 8px;
-    border: 1px solid var(--gray-6);
-    border-radius: 6px;
-    background: var(--gray-1);
-    color: var(--gray-12);
-    font: inherit;
-    font-size: 0.75rem;
-  }
-  button {
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.6;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    color: var(--text-1);
+    font-size: 0.8125rem;
     cursor: default;
   }
-  button:focus-visible,
-  select:focus-visible,
-  input:focus-visible {
-    outline: 2px solid var(--blue-8);
+  .btn:hover {
+    background: var(--surface-2);
+  }
+  .btn.primary {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .btn.primary:hover {
+    background: var(--accent-hover);
+  }
+  .btn:disabled {
+    opacity: 0.65;
+  }
+
+  /* Segmented control over real radio buttons. */
+  .segmented {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--surface-2);
+  }
+  .segmented label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 28px;
+    height: 26px;
+    padding: 0 10px;
+    justify-content: center;
+    border-radius: 6px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+    transition:
+      background-color 150ms var(--ease-out),
+      color 150ms var(--ease-out);
+  }
+  .segmented label:hover {
+    color: var(--text-1);
+  }
+  .segmented label.on {
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+    color: var(--text-1);
+    font-weight: 500;
+  }
+  .segmented input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+  }
+  .segmented label:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
     outline-offset: 1px;
   }
-  .close {
-    border: none;
-    background: none;
-    padding: 4px;
+
+  /* Switch on a native checkbox. */
+  .switch {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    flex: none;
+    width: 36px;
+    height: 22px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--switch-off);
+    transition: background-color 180ms var(--ease-out);
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    transition: transform 180ms var(--ease-out);
+  }
+  .switch:checked {
+    background: var(--accent);
+  }
+  .switch:checked::after {
+    transform: translateX(14px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .switch,
+    .switch::after,
+    .segmented label {
+      transition: none;
+    }
   }
 </style>

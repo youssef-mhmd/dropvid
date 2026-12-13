@@ -30,6 +30,7 @@ You are responsible for having the right to download any content you use DropVid
 
 ## Credits
 
-- Drop-zone look and "magnetic" pull are inspired by the [Magnetic Drop Zone](https://www.dqnamo.com/lab/magnetic-drop-zone) study by dqnamo. DropVid's version is a separate Svelte implementation for links.
-- Icons: [Phosphor Icons](https://phosphoricons.com) (MIT, © Phosphor Icons).
-- Colours: [Radix Colors](https://www.radix-ui.com/colors) scales (MIT, © WorkOS).
+- The drop zone's "magnetic" pull is inspired by the [Magnetic Drop Zone](https://www.dqnamo.com/lab/magnetic-drop-zone) study by dqnamo. DropVid's version is a separate Svelte implementation for links.
+- Icons: [Kubai Icons](https://icons.kubai.design/) line set (MIT, © Kubai087 and the Kubai Icons contributors), exported at stroke 2; licence in `app/src/lib/icons/LICENSE`.
+- Windows caption buttons use the system's Segoe Fluent Icons font.
+- The drag inspector uses a few [Radix Colors](https://www.radix-ui.com/colors) grays (MIT, © WorkOS).

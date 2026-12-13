@@ -26,10 +26,13 @@
   let {
     onlink,
     compact = false,
+    pasteKey = "Ctrl+V",
   }: {
     onlink?: (link: SupportedLink) => void;
     /** Smaller drop zone, used when the download list is showing. */
     compact?: boolean;
+    /** Shortcut shown in the idle hint: "Ctrl+V" or "⌘V". */
+    pasteKey?: string;
   } = $props();
 
   let phase = $state<Phase>({ name: "idle" });
@@ -187,7 +190,7 @@
   }
 
   function onPaste(e: ClipboardEvent) {
-    const target = e.target as HTMLElement | null;
+    const target = e.target instanceof Element ? e.target : null;
     if (target?.closest("input, textarea, [contenteditable='true']")) return;
     const text = e.clipboardData?.getData("text/plain") ?? "";
     if (text.trim() === "") return;
@@ -234,7 +237,7 @@
   onkeydown={onKeyDown}
 />
 
-<section class="canvas" aria-label="Drop zone" data-compact={compact || null}>
+<section class="zone" aria-label="Drop zone" data-compact={compact || null}>
   <div
     class="card"
     bind:this={card}
@@ -250,9 +253,15 @@
       aria-hidden="true"
       style:transform="translate3d({gx.current}px, {gy.current}px, 0)"
     ></div>
-    <div class="tile"><Icon name={v.icon} /></div>
+    <div class="tile"><Icon name={v.icon} size={compact ? 22 : 26} /></div>
     <p class="title">{v.title}</p>
-    {#if v.hint}<p class="hint">{v.hint}</p>{/if}
+    {#if phase.name === "idle"}
+      <p class="hint">
+        Drag it from your browser, or press <kbd>{pasteKey}</kbd>
+      </p>
+    {:else if v.hint}
+      <p class="hint">{v.hint}</p>
+    {/if}
   </div>
 </section>
 
@@ -261,66 +270,70 @@
 </div>
 
 <style>
-  /* Dotted canvas the card sits on. */
-  .canvas {
+  .zone {
     flex: 1;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-    border: 1px solid var(--gray-4);
-    border-radius: 18px;
-    background-color: var(--gray-1);
-    background-image: radial-gradient(var(--gray-5) 1px, transparent 1px);
-    background-size: 14px 14px;
-    background-position: 7px 7px;
-    overflow: hidden;
+    min-height: 0;
   }
-
-  .canvas[data-compact] {
+  .zone[data-compact] {
     flex: none;
-    padding: 12px;
-  }
-  [data-compact] .card {
-    min-height: 9rem;
-    padding: 16px;
   }
 
+  /* One calm surface; the border style and tile say what a drag will do. */
   .card {
     position: relative;
     display: flex;
+    flex: 1;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    width: 100%;
-    max-width: 24rem;
-    min-height: 16rem;
+    min-height: 15rem;
     box-sizing: border-box;
-    padding: 32px 24px;
+    padding: 28px 24px;
     overflow: hidden;
     text-align: center;
-    border: 1px solid var(--gray-4);
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--gray-2) 85%, transparent);
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.04),
-      0 4px 12px -4px rgb(0 0 0 / 0.06);
+    border: 1.5px dashed var(--dash);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
     transition:
-      border-color 200ms cubic-bezier(0.23, 1, 0.32, 1),
-      background-color 200ms cubic-bezier(0.23, 1, 0.32, 1);
+      border-color 180ms var(--ease-out),
+      background-color 180ms var(--ease-out);
     will-change: transform;
+  }
+  [data-compact] .card {
+    display: grid;
+    min-height: 0;
+    padding: 14px 18px;
+    text-align: left;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    column-gap: 14px;
+  }
+  [data-compact] .tile {
+    grid-row: 1 / 3;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  [data-compact] .title {
+    margin: 0;
+    align-self: end;
+  }
+  [data-compact] .hint {
+    margin: 0;
+    align-self: start;
   }
 
   .glow {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 160px;
-    height: 160px;
-    margin: -80px 0 0 -80px;
+    width: 180px;
+    height: 180px;
+    margin: -90px 0 0 -90px;
     border-radius: 50%;
-    background: var(--glow);
-    filter: blur(40px);
+    background: var(--accent-soft);
+    filter: blur(36px);
     opacity: 0;
     transition: opacity 200ms;
     pointer-events: none;
@@ -331,97 +344,101 @@
 
   .tile {
     position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 48px;
-    height: 48px;
-    border: 1px solid var(--gray-4);
-    border-radius: 12px;
-    background: var(--gray-1);
-    color: var(--gray-11);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    background: var(--surface-2);
+    color: var(--text-2);
     transition:
-      border-color 200ms,
-      background-color 200ms,
-      color 200ms;
+      background-color 180ms var(--ease-out),
+      color 180ms var(--ease-out);
   }
   .title {
     position: relative;
     margin: 16px 0 0;
-    font-size: 0.95rem;
+    font-size: 1.0625rem;
     font-weight: 600;
-    color: var(--gray-12);
+    line-height: 1.3;
+    letter-spacing: -0.012em;
+    color: var(--text-1);
     overflow-wrap: anywhere;
   }
   .hint {
     position: relative;
-    margin: 4px 0 0;
-    font-size: 0.8rem;
-    line-height: 1.6;
-    /* gray-11, not the lighter gray-10: small text needs 4.5:1 contrast. */
-    color: var(--gray-11);
+    margin: 6px 0 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-2);
     overflow-wrap: anywhere;
   }
+  kbd {
+    display: inline-block;
+    padding: 0 6px;
+    border: 1px solid var(--border-strong);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--surface);
+    font-family: inherit;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--text-1);
+  }
 
-  /* Link drag: solid blue border and tile; deepens when over the card. */
+  /* Link drag: solid accent border, filled accent tile; deepens over the card. */
   [data-intent="link-likely"] {
-    border: 2px solid var(--blue-7);
-    background: color-mix(in srgb, var(--blue-2) 85%, transparent);
+    border: 1.5px solid var(--accent);
+    background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface));
   }
   [data-intent="link-likely"][data-over] {
-    border-color: var(--blue-8);
-    background: color-mix(in srgb, var(--blue-3) 85%, transparent);
+    background: var(--accent-soft);
   }
   [data-intent="link-likely"] .tile {
-    border-color: var(--blue-6);
-    background: var(--blue-3);
-    color: var(--blue-11);
+    background: var(--accent);
+    color: var(--on-accent);
   }
   /* Maybe a link: solid neutral border. */
   [data-intent="text-maybe-link"] {
-    border: 2px solid var(--gray-8);
+    border: 1.5px solid var(--text-2);
   }
   [data-intent="text-maybe-link"] .tile {
-    color: var(--gray-12);
+    color: var(--text-1);
   }
-  /* Not usable: dashed border, muted text, no pull. */
+  /* Not usable: stays dashed, muted text. */
   [data-intent="file"],
   [data-intent="unknown"] {
-    border: 2px dashed var(--gray-7);
+    border-color: var(--dash);
   }
   [data-intent="file"] .title,
   [data-intent="unknown"] .title {
-    color: var(--gray-11);
+    color: var(--text-2);
   }
 
   [data-tone="ok"] {
-    border-color: var(--green-7);
+    border: 1.5px solid var(--success);
   }
   [data-tone="ok"] .tile {
-    border-color: var(--green-6);
-    background: var(--green-3);
-    color: var(--green-11);
+    background: var(--success-soft);
+    color: var(--success);
   }
   [data-tone="warn"] {
-    border-color: var(--amber-7);
+    border: 1.5px solid var(--warning);
   }
   [data-tone="warn"] .tile {
-    border-color: var(--amber-6);
-    background: var(--amber-3);
-    color: var(--amber-11);
+    background: var(--warning-soft);
+    color: var(--warning);
   }
   [data-tone="error"] {
-    border-color: var(--red-7);
+    border: 1.5px solid var(--danger);
   }
   [data-tone="error"] .tile {
-    border-color: var(--red-6);
-    background: var(--red-3);
-    color: var(--red-11);
+    background: var(--danger-soft);
+    color: var(--danger);
   }
   [data-tone="ok"] .hint {
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.75rem;
   }
 
   .sr-only {

@@ -21,7 +21,6 @@
     "@tauri-apps/plugin-opener": "~2.5.5"
   },
   "devDependencies": {
-    "@phosphor-icons/core": "^2.1.1",
     "@sveltejs/adapter-static": "^3.0.10",
     "@sveltejs/kit": "^2.65.1",
     "@sveltejs/vite-plugin-svelte": "^7.1.2",

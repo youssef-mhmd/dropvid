@@ -15,9 +15,9 @@
         "label": "main",
         "title": "DropVid",
         "width": 480,
-        "height": 560,
+        "height": 600,
         "minWidth": 360,
-        "minHeight": 420,
+        "minHeight": 460,
         "dragDropEnabled": false
       }
     ],

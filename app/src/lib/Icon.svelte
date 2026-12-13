@@ -1,39 +1,58 @@
 <!--
-  Phosphor icons (MIT, @phosphor-icons/core), inlined at build time.
+  Kubai line icons (MIT, see ./icons/LICENSE): 24-grid rounded strokes,
+  exported at stroke 2 with currentColor, inlined at build time.
 -->
 <script lang="ts">
   import type { Icon } from "./drag/dropzone";
-  import download from "@phosphor-icons/core/bold/download-simple-bold.svg?raw";
-  import link from "@phosphor-icons/core/bold/link-simple-horizontal-bold.svg?raw";
-  import question from "@phosphor-icons/core/fill/question-fill.svg?raw";
-  import block from "@phosphor-icons/core/bold/prohibit-bold.svg?raw";
-  import check from "@phosphor-icons/core/fill/check-circle-fill.svg?raw";
-  import alert from "@phosphor-icons/core/fill/warning-circle-fill.svg?raw";
-  import spinner from "@phosphor-icons/core/bold/circle-notch-bold.svg?raw";
-  import x from "@phosphor-icons/core/bold/x-bold.svg?raw";
-  import folder from "@phosphor-icons/core/bold/folder-open-bold.svg?raw";
-  import play from "@phosphor-icons/core/bold/play-bold.svg?raw";
-  import retry from "@phosphor-icons/core/bold/arrow-clockwise-bold.svg?raw";
-  import film from "@phosphor-icons/core/bold/film-strip-bold.svg?raw";
-  import gear from "@phosphor-icons/core/bold/gear-six-bold.svg?raw";
+  import download from "./icons/download.svg?raw";
+  import link from "./icons/link.svg?raw";
+  import question from "./icons/circle-help.svg?raw";
+  import block from "./icons/ban.svg?raw";
+  import spinner from "./icons/loader-circle.svg?raw";
+  import check from "./icons/circle-check.svg?raw";
+  import alert from "./icons/circle-alert.svg?raw";
+  import x from "./icons/x.svg?raw";
+  import folder from "./icons/folder-open.svg?raw";
+  import play from "./icons/play.svg?raw";
+  import retry from "./icons/rotate-cw.svg?raw";
+  import film from "./icons/film.svg?raw";
+  import gear from "./icons/settings.svg?raw";
+  import minus from "./icons/minus.svg?raw";
+  import chevronDown from "./icons/chevron-down.svg?raw";
+  import back from "./icons/chevron-left.svg?raw";
+  import clear from "./icons/list-x.svg?raw";
+  import paste from "./icons/clipboard-paste.svg?raw";
+  import logs from "./icons/logs.svg?raw";
+  import sun from "./icons/sun.svg?raw";
+  import moon from "./icons/moon.svg?raw";
+  import monitor from "./icons/monitor.svg?raw";
 
   const svgs: Record<Icon, string> = {
     download,
     link,
     question,
     block,
+    spinner,
     check,
     alert,
-    spinner,
     x,
     folder,
     play,
     retry,
     film,
     gear,
+    minus,
+    "chevron-down": chevronDown,
+    back,
+    clear,
+    paste,
+    logs,
+    sun,
+    moon,
+    monitor,
   };
 
-  let { name, size = 23 }: { name: Icon; size?: number } = $props();
+  let { name, size = 20 }: { name: Icon; size?: number } = $props();
 </script>
 
 <!-- Trusted, bundled SVG files: safe to inline. -->
@@ -49,6 +68,7 @@
 <style>
   .icon {
     display: inline-flex;
+    flex: none;
     width: var(--size);
     height: var(--size);
   }

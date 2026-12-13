@@ -30,7 +30,7 @@
   data-error={error ? true : null}
 >
   <div class="tile">
-    <Icon name={error ? "alert" : "download"} />
+    <Icon name={error ? "alert" : "download"} size={26} />
   </div>
   <h1 id="setup-title">
     {error ? "Setup didn't finish" : "Setting up DropVid"}
@@ -68,56 +68,55 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 24px;
-    border: 1px solid var(--gray-4);
-    border-radius: 18px;
-    background: var(--gray-1);
+    padding: 28px 24px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
     text-align: center;
   }
   .tile {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 48px;
-    height: 48px;
-    border: 1px solid var(--blue-6);
-    border-radius: 12px;
-    background: var(--blue-3);
-    color: var(--blue-11);
+    display: grid;
+    place-items: center;
+    width: 60px;
+    height: 60px;
+    border-radius: 18px;
+    background: var(--accent);
+    color: var(--on-accent);
   }
   [data-error] .tile {
-    border-color: var(--red-6);
-    background: var(--red-3);
-    color: var(--red-11);
+    background: var(--danger-soft);
+    color: var(--danger);
   }
   h1 {
-    margin: 16px 0 0;
-    font-size: 1rem;
+    margin: 18px 0 0;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: -0.012em;
   }
   .lead {
-    max-width: 22rem;
+    max-width: 21rem;
     margin: 6px 0 0;
-    font-size: 0.8rem;
-    line-height: 1.6;
-    color: var(--gray-11);
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    color: var(--text-2);
   }
   .bar {
     width: 100%;
-    max-width: 18rem;
+    max-width: 16rem;
     height: 6px;
-    margin-top: 20px;
+    margin-top: 22px;
     overflow: hidden;
-    border-radius: 3px;
-    background: var(--gray-4);
+    border-radius: 999px;
+    background: var(--surface-2);
   }
   .fill {
     height: 100%;
-    border-radius: 3px;
-    background: var(--blue-8);
-    transition: width 120ms linear;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 160ms linear;
   }
   [data-indeterminate] .fill {
-    animation: slide 1.2s ease-in-out infinite;
+    animation: slide 1.3s var(--ease-out) infinite;
   }
   @keyframes slide {
     from {
@@ -129,35 +128,37 @@
   }
   .line {
     margin: 10px 0 0;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    color: var(--gray-11);
+    font-size: 0.75rem;
+    color: var(--text-2);
     font-variant-numeric: tabular-nums;
   }
   [data-error] .line {
-    color: var(--red-11);
+    color: var(--danger);
   }
   button {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    height: 32px;
     margin-top: 16px;
-    padding: 6px 12px;
-    border: 1px solid var(--blue-7);
-    border-radius: 8px;
-    background: var(--blue-3);
-    color: var(--blue-11);
-    font: inherit;
-    font-size: 0.8rem;
-    cursor: pointer;
+    padding: 0 14px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: default;
   }
-  button:focus-visible {
-    outline: 2px solid var(--blue-8);
-    outline-offset: 1px;
+  button:hover {
+    background: var(--accent-hover);
   }
   @media (prefers-reduced-motion: reduce) {
     [data-indeterminate] .fill {
       animation: none;
+    }
+    .fill {
+      transition: none;
     }
   }
 </style>

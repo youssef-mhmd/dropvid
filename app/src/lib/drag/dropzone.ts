@@ -24,7 +24,16 @@ export type Icon =
   | "play"
   | "retry"
   | "film"
-  | "gear";
+  | "gear"
+  | "minus"
+  | "chevron-down"
+  | "back"
+  | "clear"
+  | "paste"
+  | "logs"
+  | "sun"
+  | "moon"
+  | "monitor";
 
 export interface View {
   /** Big line in the drop zone. */

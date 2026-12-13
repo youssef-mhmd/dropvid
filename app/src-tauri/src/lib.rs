@@ -17,6 +17,8 @@ struct LogGuard(#[allow(dead_code)] logging::WorkerGuard);
 struct AppInfo {
     app: &'static str,
     engine: &'static str,
+    /// `windows`, `macos` or `linux`: the UI draws its own title bar on Windows.
+    os: &'static str,
 }
 
 #[tauri::command]
@@ -24,6 +26,7 @@ fn app_info() -> AppInfo {
     AppInfo {
         app: env!("CARGO_PKG_VERSION"),
         engine: dropvid_engine::VERSION,
+        os: std::env::consts::OS,
     }
 }
 

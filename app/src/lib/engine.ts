@@ -30,7 +30,12 @@ export function validateUrl(text: string): Promise<Validation> {
   return invoke<Validation>("validate_url", { text });
 }
 
-export type AppInfo = { app: string; engine: string };
+export type AppInfo = {
+  app: string;
+  engine: string;
+  /** `windows`, `macos` or `linux`. */
+  os: string;
+};
 
 export function appInfo(): Promise<AppInfo> {
   return invoke<AppInfo>("app_info");
