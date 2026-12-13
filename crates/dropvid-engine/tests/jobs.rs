@@ -12,9 +12,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use common::*;
-use dropvid_engine::jobs::{DownloadOptions, FailureKind, JobEvent, Stage};
+use dropvid_engine::jobs::{DownloadOptions, FailureKind, JobEvent, JobHandle, Stage};
 use dropvid_engine::providers::{Classified, MediaKind, Provider, Registry, Validation};
-use dropvid_engine::updater::Updater;
+use dropvid_engine::tools::ToolId;
+use dropvid_engine::updater::{ToolOutcome, Updater};
 use dropvid_engine::{Engine, Paths};
 use url::Url;
 
@@ -55,6 +56,14 @@ for a in "$@"; do
 done
 info() { echo "[dropvid:info]{\"id\": \"abc\", \"title\": \"Test Video\", \"duration\": 12.5$1}"; }
 case "$url" in
+  */hold-*)
+    n="${url##*/hold-}"
+    info
+    : > "$home/../started-$n"
+    while [ ! -e "$home/../go-$n" ]; do sleep 0.05; done
+    printf 'V' > "$home/Hold $n.mp4"
+    echo "[dropvid:file]$home/Hold $n.mp4"
+    ;;
   */ok)
     info
     echo '[dropvid:progress]avc1 none {"status": "downloading", "downloaded_bytes": 50, "total_bytes": 100, "speed": 10.0, "eta": 5}'
@@ -113,7 +122,7 @@ esac
 "#;
 
 struct Fixture {
-    _upstream: Upstream,
+    upstream: Upstream,
     _data: tempfile::TempDir,
     out: tempfile::TempDir,
     engine: Engine,
@@ -130,7 +139,7 @@ async fn fixture() -> Fixture {
     let updater = Updater::with(paths.clone(), LINUX, upstream.client()).unwrap();
     let engine = Engine::with(paths, updater, Registry::new(vec![Arc::new(TestProvider)]));
     Fixture {
-        _upstream: upstream,
+        upstream,
         _data: data,
         out: tempfile::tempdir().unwrap(),
         engine,
@@ -156,6 +165,37 @@ impl Fixture {
         .await
         .expect("job timed out");
         (events, last)
+    }
+
+    fn start(&self, case: &str) -> JobHandle {
+        let Validation::Supported(url) = self
+            .engine
+            .validate(&format!("https://test.invalid/{case}"))
+        else {
+            panic!("not supported")
+        };
+        self.engine
+            .download(url, DownloadOptions::new(self.out.path()))
+    }
+
+    /// `hold-<n>` jobs: has yt-dlp for job n started?
+    fn has_started(&self, n: u32) -> bool {
+        self.out.path().join(format!("started-{n}")).exists()
+    }
+
+    async fn started(&self, n: u32) {
+        for _ in 0..500 {
+            if self.has_started(n) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("hold-{n} never started");
+    }
+
+    /// Lets `hold-<n>` finish.
+    fn go(&self, n: u32) {
+        std::fs::write(self.out.path().join(format!("go-{n}")), "").unwrap();
     }
 
     fn out_entries(&self) -> Vec<String> {
@@ -287,16 +327,11 @@ async fn ytdlp_error_is_reported() {
         panic!("{last:?}")
     };
     assert_eq!(failure.kind, FailureKind::Download);
-    assert_eq!(
-        failure.message,
-        "[youtube] abc: Private video. Sign in if you have been granted access"
-    );
-    assert!(
-        failure
-            .details
-            .unwrap()
-            .contains("WARNING: [youtube] something odd")
-    );
+    // DL-7: plain message, raw log in details.
+    assert_eq!(failure.message, "Video is private");
+    let details = failure.details.unwrap();
+    assert!(details.contains("WARNING: [youtube] something odd"));
+    assert!(details.contains("ERROR: [youtube] abc: Private video."));
     assert!(f.out_entries().is_empty());
 }
 
@@ -364,6 +399,132 @@ async fn cancel_kills_process_tree_and_cleans_up() {
         f.out_entries(),
         ["child.pid"],
         "partial files must be removed"
+    );
+}
+
+async fn finish(job: JobHandle) -> (Vec<JobEvent>, JobEvent) {
+    let mut events = Vec::new();
+    let last = tokio::time::timeout(
+        Duration::from_secs(30),
+        job.wait(|e| events.push(e.clone())),
+    )
+    .await
+    .expect("job timed out");
+    (events, last)
+}
+
+/// Waits for the job's next `Stage` event.
+async fn next_stage(job: &mut JobHandle) -> Stage {
+    loop {
+        let event = tokio::time::timeout(Duration::from_secs(10), job.next_event())
+            .await
+            .expect("no event")
+            .expect("job ended");
+        if let JobEvent::Stage { stage } = event {
+            return stage;
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queue_runs_two_at_a_time_in_order() {
+    let f = fixture().await;
+    assert_eq!(f.engine.max_concurrent(), 2, "default (DL-6)");
+    let jobs: Vec<JobHandle> = (1..=4).map(|n| f.start(&format!("hold-{n}"))).collect();
+    f.started(1).await;
+    f.started(2).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!f.has_started(3) && !f.has_started(4), "only 2 at once");
+
+    f.go(2);
+    f.started(3).await; // first in line
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!f.has_started(4));
+    f.go(1);
+    f.started(4).await;
+    f.go(3);
+    f.go(4);
+
+    for (i, job) in jobs.into_iter().enumerate() {
+        let (events, last) = finish(job).await;
+        assert!(
+            matches!(last, JobEvent::Done { .. }),
+            "job {}: {last:?}",
+            i + 1
+        );
+        let first = stages(&events).first().copied();
+        let expected = if i < 2 {
+            Stage::CheckingUpdates
+        } else {
+            Stage::Queued
+        };
+        assert_eq!(first, Some(expected), "job {}", i + 1);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancelling_a_queued_job_never_starts_it() {
+    let f = fixture().await;
+    f.engine.set_max_concurrent(1);
+    let first = f.start("hold-1");
+    let mut queued = f.start("hold-2");
+    f.started(1).await;
+    assert_eq!(next_stage(&mut queued).await, Stage::Queued);
+
+    queued.cancel();
+    let (_, last) = finish(queued).await;
+    assert_eq!(last, JobEvent::Cancelled);
+
+    // The next job (3) moves up as soon as 1 is done; 2 never ran.
+    let third = f.start("hold-3");
+    f.go(1);
+    f.started(3).await;
+    f.go(3);
+    assert!(matches!(finish(first).await.1, JobEvent::Done { .. }));
+    assert!(matches!(finish(third).await.1, JobEvent::Done { .. }));
+    assert!(!f.has_started(2));
+    assert!(
+        f.out_entries().iter().all(|e| !e.starts_with(".dropvid-")),
+        "{:?}",
+        f.out_entries()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queued_job_picks_up_a_release_published_while_it_waited() {
+    let f = fixture().await;
+    f.engine.set_max_concurrent(1);
+    let first = f.start("hold-1");
+    f.started(1).await;
+
+    // A new yt-dlp is released while job 1 runs and job 2 waits.
+    f.upstream.reset().await;
+    let mut script = FAKE_YTDLP.as_bytes().to_vec();
+    script.extend_from_slice(b"\n# 2026.02.01\n");
+    f.upstream.ytdlp_with("2026.02.01", script).await;
+    f.upstream.ffmpeg("N-1").await;
+    let second = f.start("hold-2");
+
+    f.go(1);
+    f.started(2).await;
+    f.go(2);
+    // Job 1 ran to the end on the version it leased.
+    assert!(matches!(finish(first).await.1, JobEvent::Done { .. }));
+    let (events, last) = finish(second).await;
+    assert!(matches!(last, JobEvent::Done { .. }), "{last:?}");
+    let report = events
+        .iter()
+        .find_map(|e| match e {
+            JobEvent::Engine { report } => Some(report.clone()),
+            _ => None,
+        })
+        .expect("engine report");
+    assert!(
+        matches!(
+            report.get(ToolId::YtDlp),
+            Some(ToolOutcome::Updated { from: Some(_), .. })
+        ),
+        "{report:?}"
     );
 }
 

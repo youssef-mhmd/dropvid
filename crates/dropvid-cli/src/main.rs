@@ -208,6 +208,7 @@ fn print_job_event(event: &JobEvent) {
 
 fn stage_label(stage: Stage) -> &'static str {
     match stage {
+        Stage::Queued => "waiting for a free slot…",
         Stage::CheckingUpdates => "checking engine updates…",
         Stage::FetchingInfo => "fetching video info…",
         Stage::DownloadingVideo => "downloading video",

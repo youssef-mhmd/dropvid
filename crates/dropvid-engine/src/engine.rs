@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::jobs::{self, DownloadOptions, JobHandle, JobId, JobSpec};
+use crate::jobs::{self, DownloadOptions, JobHandle, JobId, JobSpec, Queue};
 use crate::providers::{Registry, SupportedUrl, Validation};
 use crate::updater::{EngineStatus, EventSink, UpdateReport, Updater};
 use crate::{Paths, Result};
@@ -12,6 +12,7 @@ pub struct Engine {
     paths: Paths,
     updater: Arc<Updater>,
     registry: Registry,
+    queue: Arc<Queue>,
     next_id: AtomicU64,
 }
 
@@ -35,6 +36,7 @@ impl Engine {
             paths,
             updater: Arc::new(updater),
             registry,
+            queue: Arc::new(Queue::default()),
             next_id: AtomicU64::new(1),
         }
     }
@@ -45,6 +47,16 @@ impl Engine {
 
     pub fn updater(&self) -> &Arc<Updater> {
         &self.updater
+    }
+
+    /// How many downloads may run at once (1–4, default 2; DL-6). Takes effect
+    /// immediately: raising it starts waiting jobs, lowering it lets running ones finish.
+    pub fn set_max_concurrent(&self, n: usize) {
+        self.queue.set_limit(n);
+    }
+
+    pub fn max_concurrent(&self) -> usize {
+        self.queue.limit()
     }
 
     /// Installed tool versions, without network.
@@ -63,8 +75,9 @@ impl Engine {
         self.registry.validate(text)
     }
 
-    /// Starts a download on the current tokio runtime. The job checks for engine
-    /// updates first (EN-2), then fetches info and downloads (DL-1…DL-5).
+    /// Starts a download on the current tokio runtime. The job waits for a free
+    /// slot (DL-6), checks for engine updates (EN-2), then fetches info and
+    /// downloads (DL-1…DL-5).
     pub fn download(&self, url: SupportedUrl, options: DownloadOptions) -> JobHandle {
         let provider_args = self
             .registry
@@ -78,6 +91,6 @@ impl Engine {
             options,
             cache_dir: self.paths.ytdlp_cache_dir(),
         };
-        jobs::spawn(Arc::clone(&self.updater), spec)
+        jobs::spawn(Arc::clone(&self.updater), Arc::clone(&self.queue), spec)
     }
 }

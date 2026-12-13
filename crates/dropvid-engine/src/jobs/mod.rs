@@ -1,9 +1,11 @@
 //! Download jobs: run yt-dlp, report progress, put the file in place (PRD §6.2).
 
+mod errors;
 mod options;
 mod output;
 mod process;
 mod progress;
+pub mod queue;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -14,9 +16,11 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+pub use errors::friendly as friendly_error;
 pub use options::{AudioFormat, Container, DownloadOptions, Quality};
 pub use output::{reserve_unique, sanitize_file_name};
 pub use progress::VideoInfo;
+pub use queue::Queue;
 
 use crate::providers::SupportedUrl;
 use crate::tools::{ToolId, ToolLease};
@@ -41,6 +45,8 @@ impl std::fmt::Display for JobId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
+    /// Waiting for a free download slot (DL-6).
+    Queued,
     CheckingUpdates,
     FetchingInfo,
     DownloadingVideo,
@@ -180,7 +186,7 @@ pub(crate) struct JobSpec {
 }
 
 /// Starts a job on the current tokio runtime.
-pub(crate) fn spawn(updater: Arc<Updater>, spec: JobSpec) -> JobHandle {
+pub(crate) fn spawn(updater: Arc<Updater>, queue: Arc<Queue>, spec: JobSpec) -> JobHandle {
     let (tx, rx) = mpsc::unbounded_channel();
     let cancel = CancellationToken::new();
     let id = spec.id;
@@ -190,7 +196,7 @@ pub(crate) fn spawn(updater: Arc<Updater>, spec: JobSpec) -> JobHandle {
         stage: None,
         last_progress: None,
     };
-    tokio::spawn(job.run(updater, spec));
+    tokio::spawn(job.run(updater, queue, spec));
     JobHandle {
         id,
         events: rx,
@@ -212,10 +218,10 @@ enum Outcome {
 }
 
 impl Job {
-    async fn run(mut self, updater: Arc<Updater>, spec: JobSpec) {
+    async fn run(mut self, updater: Arc<Updater>, queue: Arc<Queue>, spec: JobSpec) {
         let id = spec.id;
         tracing::info!(%id, url = %spec.url.url(), quality = ?spec.options.quality, "job started");
-        let outcome = self.execute(&updater, spec).await;
+        let outcome = self.execute(&updater, &queue, spec).await;
         let event = match outcome {
             Outcome::Done(path) => {
                 tracing::info!(%id, path = %path.display(), "job done");
@@ -233,7 +239,21 @@ impl Job {
         let _ = self.tx.send(event);
     }
 
-    async fn execute(&mut self, updater: &Updater, spec: JobSpec) -> Outcome {
+    async fn execute(&mut self, updater: &Updater, queue: &Arc<Queue>, spec: JobSpec) -> Outcome {
+        // DL-6: wait for a slot first, so a job that waited still gets a fresh
+        // update check when its turn comes. Held until the job ends.
+        let _slot = match queue.join() {
+            queue::Entry::Ready(slot) => slot,
+            queue::Entry::Waiting(waiter) => {
+                self.set_stage(Stage::Queued);
+                tokio::select! {
+                    // Dropping the waiter leaves the line.
+                    _ = self.cancel.cancelled() => return Outcome::Cancelled,
+                    slot = waiter.ready() => slot,
+                }
+            }
+        };
+
         // EN-2: every download starts with the update check.
         self.set_stage(Stage::CheckingUpdates);
         let ready = tokio::select! {
@@ -404,8 +424,13 @@ impl Job {
         match status {
             Ok(s) if s.success() => {}
             other => {
+                // DL-7: a plain message; the raw log goes in `details`.
                 let message = progress::last_error(&stderr_lines)
-                    .unwrap_or_else(|| format!("yt-dlp exited unexpectedly ({other:?})"));
+                    .map(|e| errors::friendly(&e))
+                    .unwrap_or_else(|| {
+                        tracing::warn!(status = ?other, "yt-dlp failed without an ERROR line");
+                        "The download failed".to_owned()
+                    });
                 return Err(Outcome::Failed(Failure {
                     kind: FailureKind::Download,
                     message,
