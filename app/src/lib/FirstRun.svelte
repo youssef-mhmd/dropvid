@@ -3,6 +3,7 @@
   (PRD EN-7, G5). Shown instead of the drop zone until the engine is ready.
 -->
 <script lang="ts">
+  import BrandMark from "./BrandMark.svelte";
   import Icon from "./Icon.svelte";
   import { activityPercent, activityText } from "./engineStatus";
   import type { UpdateEvent } from "./engine";
@@ -30,7 +31,11 @@
   data-error={error ? true : null}
 >
   <div class="tile">
-    <Icon name={error ? "alert" : "download"} size={32} />
+    {#if error}
+      <Icon name="alert" size={32} />
+    {:else}
+      <BrandMark size={44} color="var(--on-accent)" />
+    {/if}
   </div>
   <h1 id="setup-title">
     {error ? "Setup didn't finish" : "Setting up DropVid"}

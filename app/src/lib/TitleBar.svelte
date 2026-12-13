@@ -8,7 +8,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import Icon from "./Icon.svelte";
+  import BrandMark from "./BrandMark.svelte";
 
   let { os }: { os: string | null } = $props();
 
@@ -42,7 +42,7 @@
   >
     <div class="brand" data-tauri-drag-region={drag || undefined}>
       <span class="mark" aria-hidden="true">
-        <Icon name="download" size={14} />
+        <BrandMark size={20} />
       </span>
       <span class="name" data-tauri-drag-region={drag || undefined}>
         DropVid
@@ -107,16 +107,11 @@
     pointer-events: none;
     display: grid;
     place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    background: var(--accent);
-    color: var(--on-accent);
   }
   .name {
     font-size: 0.8125rem;
-    font-weight: 600;
-    letter-spacing: -0.005em;
+    font-weight: 650;
+    letter-spacing: -0.01em;
     color: var(--text-1);
   }
 

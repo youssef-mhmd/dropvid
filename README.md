@@ -28,6 +28,10 @@ cargo run -p dropvid-cli -- paths      # engine CLI
 
 You are responsible for having the right to download any content you use DropVid with.
 
+## Brand
+
+Logo, app icons, colours and usage rules: [`brand/README.md`](brand/README.md).
+
 ## Credits
 
 - The drop zone's "magnetic" pull is inspired by the [Magnetic Drop Zone](https://www.dqnamo.com/lab/magnetic-drop-zone) study by dqnamo. DropVid's version is a separate Svelte implementation for links.

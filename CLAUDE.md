@@ -39,6 +39,7 @@ app/                     Tauri v2 app
     lib/*.svelte         TitleBar, Sidebar, DownloadCard (list row), FirstRun, SettingsPanel, ChoicePicker
   src-tauri/             Rust shell: downloads.rs, updates.rs, settings.rs (commands + events), lib.rs (setup)
 docs/                    PRD, milestones, spikes/, HANDOFF.md (current state for the next agent)
+brand/                   logo masters (build_logo.py → logo/), app-icon/, web/, README.md (colours, usage)
 ```
 
 ## Commands
@@ -89,6 +90,7 @@ Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates
 - Drag intent is decided from `dataTransfer.types` during `dragenter`/`dragover` (contents aren't readable until `drop`). The engine is the source of truth for "is this URL supported" — the UI doesn't duplicate URL rules.
 - WebKitGTK quirks (see `docs/spikes/drag-drop.md`): `dragleave` has `relatedTarget === null` on internal moves (use the depth counter); file drags show only `text/uri-list` with empty data on drop (treat as files); with Ctrl held, `e.key` is a control char (use `e.code`).
 - Drop-zone states must not rely on color alone and must be announced via an ARIA live region.
+- Brand colour is tangerine (`--brand`/`--accent`) and is the call-to-action colour. Text on it is ink (`--on-accent`), never white; orange text uses `--accent-text`. See `brand/README.md`.
 
 ### Testing
 - Engine logic is unit-tested with fixtures: URL classification tables, yt-dlp progress-line samples, version comparison, checksum failure paths. Mock GitHub with a local HTTP server — tests must not hit the real network.

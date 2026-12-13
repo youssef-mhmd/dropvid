@@ -398,15 +398,21 @@
     --border-strong: rgb(0 0 0 / 0.16);
     --text-1: #1d1d1f;
     --text-2: #5c5c63;
-    --accent: #0b6fd6;
-    --accent-hover: #0a63c0;
-    --accent-text: #0b65c4;
-    --accent-soft: #e8f2fd;
-    --accent-line: #8fc1f3;
-    --on-accent: #ffffff;
+    /*
+     * Brand: tangerine (brand/README.md). It is also the call-to-action colour:
+     * primary buttons, selection, drag states, progress. Ink text on it
+     * (6.7:1); text-size orange uses --accent-text (5.4:1 on white).
+     */
+    --brand: #ff7a1a;
+    --accent: #ff7a1a;
+    --accent-hover: #f26b0d;
+    --accent-text: #b4480b;
+    --accent-soft: #fff1e6;
+    --accent-line: #ffb98a;
+    --on-accent: #17171a;
     --success: #1f7a4f;
     --success-soft: #e7f5ed;
-    --warning: #9a5b00;
+    --warning: #8a6300;
     --warning-soft: #fdf3d8;
     --danger: #c22a2f;
     --danger-soft: #fdecec;
@@ -415,7 +421,7 @@
     --dash: rgb(0 0 0 / 0.24);
     --fill-hover: rgb(0 0 0 / 0.05);
     --fill-press: rgb(0 0 0 / 0.09);
-    --focus: #0b6fd6;
+    --focus: #b4480b;
     --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
     --shadow-md: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 16px -6px rgb(0 0 0 / 0.1);
     --radius-lg: 14px;
@@ -442,23 +448,24 @@
       --border-strong: rgb(255 255 255 / 0.15);
       --text-1: #f2f2f5;
       --text-2: #a3a3ab;
-      --accent: #2a74c9;
-      --accent-hover: #3380d6;
-      --accent-text: #79b8ff;
-      --accent-soft: rgb(121 184 255 / 0.13);
-      --accent-line: rgb(121 184 255 / 0.45);
-      --on-accent: #ffffff;
+      --brand: #ff8a33;
+      --accent: #ff8a33;
+      --accent-hover: #ff9b4d;
+      --accent-text: #ffa366;
+      --accent-soft: rgb(255 138 51 / 0.14);
+      --accent-line: rgb(255 138 51 / 0.5);
+      --on-accent: #17171a;
       --success: #4cc98a;
       --success-soft: rgb(76 201 138 / 0.13);
-      --warning: #f0bd3e;
-      --warning-soft: rgb(240 189 62 / 0.13);
+      --warning: #ebcb52;
+      --warning-soft: rgb(235 203 82 / 0.13);
       --danger: #ff8b88;
       --danger-soft: rgb(255 139 136 / 0.13);
       --switch-off: #6c6c74;
       --dash: rgb(255 255 255 / 0.22);
       --fill-hover: rgb(255 255 255 / 0.06);
       --fill-press: rgb(255 255 255 / 0.1);
-      --focus: #79b8ff;
+      --focus: #ffa366;
       --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
       --shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -8px rgb(0 0 0 / 0.5);
       --gray-1: #111111;
