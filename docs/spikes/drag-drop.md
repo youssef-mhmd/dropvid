@@ -33,11 +33,14 @@ Findings, all handled in `app/src/lib/drag/` and `DropZone.svelte`:
 4. WebKitGTK adds `text/html` to every link drag.
 5. With Ctrl held, `KeyboardEvent.key` is a control character. Shortcuts use `e.code`.
 
-## Windows — WebView2 (to do)
+## Windows — WebView2 (in progress)
+
+Confirms that HTML5 drag events reach the webview with `dragDropEnabled: false` on Windows. Still to check: link drop, text drag and file drag, plus Edge and Firefox.
+
 
 | Source browser | Link types | Text-selection types | File types | Notes |
 |---|---|---|---|---|
-| Chrome | | | | |
+| Chrome | ✅ "Drop to download" shows while hovering (reported by maintainer; types not recorded) | not checked | not checked | Link drop → "YouTube video" not checked yet |
 | Edge | | | | |
 | Firefox | | | | |
 

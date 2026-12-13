@@ -75,7 +75,8 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 **Goal:** the core UX, with a stubbed backend (UI-1…UI-8).
 
 - [x] **Spike first (R3):** HTML5 drag events reach the webview with `dragDropEnabled: false` on WebKitGTK; types recorded in [`spikes/drag-drop.md`](spikes/drag-drop.md). Built-in drag inspector (Ctrl+Shift+D) for recording the rest.
-- [ ] Spike on WebView2 (Windows) and WKWebView (macOS) with links from Chrome, Firefox, Safari and Edge: needs real machines — fill in the tables in `spikes/drag-drop.md`.
+- [ ] Spike on WebView2 (Windows) and WKWebView (macOS) — Windows + Chrome: link hover works; link drop, text and file drags and macOS still to check.
+  - Links from Chrome, Firefox, Safari and Edge, on real machines: fill in the tables in `spikes/drag-drop.md`.
 - [x] Drag classifier: `link-likely | text-maybe-link | file | unknown` from types only (UI-2) — `app/src/lib/drag/intent.ts`.
 - [x] Visual states for each class + reset on `dragleave`/Esc/stale drag (UI-3, UI-7) — `DropZone.svelte`, `drag/dropzone.ts`.
 - [x] Drop + paste handlers extract the payload and call the real `validate_url` command (the engine, not a stub) (UI-4, UI-6) — `drag/payload.ts`.
