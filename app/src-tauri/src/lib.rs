@@ -1,5 +1,8 @@
 //! Tauri shell: wires the webview UI to `dropvid-engine` through commands and events.
 
+mod downloads;
+mod updates;
+
 use dropvid_engine::logging::{self, LogOptions};
 use dropvid_engine::providers::Validation;
 use dropvid_engine::{Engine, Paths};
@@ -54,24 +57,45 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
     app.manage(LogGuard(guard));
-    app.manage(Engine::new(paths)?);
+    let events = updates::event_sink(app.handle().clone());
+    app.manage(Engine::with_update_events(paths, events)?);
+    app.manage(downloads::Downloads::default());
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "DropVid started");
     Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let result = tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .setup(setup)
-        .invoke_handler(tauri::generate_handler![app_info, validate_url])
-        .run(tauri::generate_context!());
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            validate_url,
+            updates::engine_status,
+            updates::engine_update,
+            downloads::start_download,
+            downloads::cancel_download,
+            downloads::open_file,
+            downloads::show_in_folder,
+        ])
+        .build(tauri::generate_context!());
 
-    if let Err(err) = result {
-        tracing::error!(%err, "tauri runtime error");
-        eprintln!("DropVid failed to start: {err}");
-        std::process::exit(1);
-    }
+    let app = match app {
+        Ok(app) => app,
+        Err(err) => {
+            tracing::error!(%err, "tauri runtime error");
+            eprintln!("DropVid failed to start: {err}");
+            std::process::exit(1);
+        }
+    };
+    app.run(|handle, event| {
+        if let tauri::RunEvent::ExitRequested { api, .. } = event
+            && downloads::on_exit_requested(handle)
+        {
+            api.prevent_exit();
+        }
+    });
 }
 
 #[cfg(test)]
