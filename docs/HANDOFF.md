@@ -48,7 +48,7 @@ Done (see `docs/MILESTONES.md` § v0.4):
 - Verified on Windows 11: fresh install → setup → YouTube download into Downloads.
 
 Left:
-- Check by hand on Windows: Open file, Show in folder, Cancel (partials gone), offline notice.
+- Check by hand on Windows: Cancel (partials gone), offline notice. (Open file and Show in folder: ✅.)
 - Linux and macOS runs; then version `0.4.0` (Cargo.toml, app/package.json, tauri.conf.json), and the
   maintainer tags `v0.4`.
 

@@ -106,7 +106,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 **Done when:** fresh install → app installs engine → drop a YouTube link → MP4 in Downloads, with live progress, on all three OSes.
 
-> Verified on Windows 11 (2026-12-13): with no engine installed, the setup screen installed yt-dlp 2026.12.12 and FFmpeg N-129943; a dropped YouTube link then downloaded to Downloads. The first run with "Best" gave an **MKV** (AV1 + Opus). Since then "Best" with format MP4 sorts `res,fps,ext:mp4:m4a`, so among the top resolution it takes MP4-compatible streams: the same video now comes out as MP4 with the same AV1 2560×1440 stream and AAC audio (checked with ffprobe). Format MKV keeps taking any codec. Still to check: Open file / Show in folder / Cancel by hand, Linux and macOS.
+> Verified on Windows 11 (2026-12-13): with no engine installed, the setup screen installed yt-dlp 2026.12.12 and FFmpeg N-129943; a dropped YouTube link then downloaded to Downloads. The first run with "Best" gave an **MKV** (AV1 + Opus). Since then "Best" with format MP4 sorts `res,fps,ext:mp4:m4a`, so among the top resolution it takes MP4-compatible streams: the same video now comes out as MP4 with the same AV1 2560×1440 stream and AAC audio (checked with ffprobe). Format MKV keeps taking any codec. Open file and Show in folder work (checked by the maintainer). Still to check: Cancel by hand, Linux and macOS.
 
 ## v0.5 — Queue, settings, error handling
 
