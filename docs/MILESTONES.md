@@ -4,7 +4,7 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 | # | Milestone | Outcome |
 |---|-----------|---------|
-| M0 | Project skeleton | Workspace builds, CI green on 3 OSes |
+| M0 ✅ | Project skeleton | Workspace builds, CI green on 3 OSes |
 | M1 | Engine: tool manager & updater | Engine installs/updates yt-dlp + FFmpeg from GitHub, verified |
 | M2 | Engine: YouTube provider & download jobs | `dropvid-cli <url>` downloads a video with progress |
 | M3 | UI: drop zone & link-intent detection | Drag states work in the Tauri window on all OSes |
@@ -14,17 +14,19 @@ Derived from [`PRD.md`](./PRD.md). Each milestone ends in something that runs an
 
 ---
 
-## M0 — Project skeleton
+## M0 — Project skeleton ✅
 
 **Goal:** an empty but correctly structured project that builds everywhere.
 
-- [ ] Cargo workspace: `crates/dropvid-engine` (lib), `crates/dropvid-cli` (bin), `app/` (Tauri v2).
-- [ ] Decide frontend framework (D2) and scaffold it in `app/ui`.
-- [ ] `rustfmt.toml`, `clippy` settings (`-D warnings`), `.editorconfig`, `.gitignore`.
-- [ ] GitHub Actions: `fmt --check`, `clippy`, `test` on Windows, macOS, Linux; frontend lint + typecheck.
-- [ ] Logging with `tracing` to a rotating file (NF-7).
+- [x] Cargo workspace: `crates/dropvid-engine` (lib), `crates/dropvid-cli` (bin), `app/src-tauri` (Tauri v2).
+- [x] Decide frontend framework (D2 → SvelteKit in SPA mode, TypeScript) and scaffold it in `app/src`.
+- [x] `rustfmt.toml`, `clippy.toml` + workspace lints (`unwrap_used`/`expect_used` warn, `-D warnings` in CI), `.editorconfig`, `.gitignore`, `.gitattributes`.
+- [x] GitHub Actions: `fmt --check`, `clippy`, `test` on Windows, macOS, Linux; frontend Prettier check + `svelte-check` + build.
+- [x] Logging with `tracing` to a daily-rotated file, 7 files kept (NF-7).
 
 **Done when:** `cargo test --workspace` and the Tauri dev window open on all three OSes in CI/locally.
+
+> Verified locally on Linux (tests, clippy, app window under Xvfb). macOS and Windows are covered by the CI matrix.
 
 ## M1 — Engine: tool manager & updater
 

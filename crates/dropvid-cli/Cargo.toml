@@ -1,0 +1,21 @@
+[package]
+name = "dropvid-cli"
+description = "Command-line front end for the DropVid engine (for testing without the UI)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "dropvid-cli"
+path = "src/main.rs"
+
+[dependencies]
+dropvid-engine.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

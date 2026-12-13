@@ -9,31 +9,41 @@ Guidance for Claude Code when working in this repository.
 - Product spec: [`docs/PRD.md`](docs/PRD.md) — requirement IDs (`UI-*`, `DL-*`, `EN-*`, `NF-*`) are referenced in code comments, commits and PRs.
 - Roadmap: [`docs/MILESTONES.md`](docs/MILESTONES.md) — work through milestones in order; tick boxes as items land.
 
-## Layout (target)
+## Layout
 
 ```
+Cargo.toml               workspace (shared deps, lints, release profile)
 crates/dropvid-engine/   Rust lib, no Tauri dependency
-  src/providers/         Provider trait + YouTubeProvider
-  src/updater/           GitHub release check, download, SHA-256 verify, atomic swap
-  src/tools/             manifest.json, binary paths, per-OS asset names
-  src/jobs/              queue, yt-dlp process spawning, progress parsing, cancel
+  src/paths.rs           data/bin/log/config dirs
+  src/logging.rs         tracing → daily-rotated file
+  src/error.rs           engine Error type (thiserror)
+  (M1) src/tools/        manifest.json, binary paths, per-OS asset names
+  (M1) src/updater/      GitHub release check, download, SHA-256 verify, atomic swap
+  (M2) src/providers/    Provider trait + YouTubeProvider
+  (M2) src/jobs/         queue, yt-dlp process spawning, progress parsing, cancel
 crates/dropvid-cli/      thin CLI over the engine, for testing without the UI
-app/                     Tauri v2 app (src-tauri/ + ui/)
+app/                     Tauri v2 app
+  src/                   SvelteKit UI (SPA, TypeScript, Svelte 5 runes)
+  src-tauri/             Rust shell: commands/events bridging UI ↔ engine
 docs/                    PRD, milestones
 ```
 
 ## Commands
 
 ```bash
+cd app && npm install && npm run build         # once: app crate needs app/build/ to compile
 cargo build --workspace
 cargo test --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo run -p dropvid-cli -- download <url>     # engine without the UI
+cargo run -p dropvid-cli -- paths              # engine without the UI
 cd app && npm run tauri dev                    # run the app
+cd app && npm run lint && npm run check        # Prettier + svelte-check
 ```
 
-Update this section when the real scripts exist.
+Linux needs the Tauri system packages: `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev`.
+
+Keep `@tauri-apps/*` npm packages on the same major.minor as the `tauri*` crates, or `tauri build` refuses to run.
 
 ## Rules
 

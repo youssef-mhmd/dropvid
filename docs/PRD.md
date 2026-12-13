@@ -162,8 +162,8 @@ Download folder (default: OS Downloads folder), default quality, container prefe
 
 - **App shell:** Tauri v2 — Rust backend, small binaries, native webview.
 - **Engine:** Rust, `tokio` (async runtime + process spawning), `reqwest` with `rustls` (HTTPS), `serde`/`serde_json`, `sha2`, `thiserror`, `tracing`, `semver`/date-version compare, `url`.
-- **Frontend:** TypeScript + a light framework (Svelte or Solid — decided in M0, decision D2). No heavy UI kit.
-- **Workspace layout:** Cargo workspace with `crates/dropvid-engine` (no Tauri dependency, testable on its own) and `app/` (Tauri + UI). A small `dropvid-cli` binary for testing the engine without the UI is optional but encouraged.
+- **Frontend:** TypeScript + SvelteKit (SPA mode via adapter-static; decision D2). No heavy UI kit.
+- **Workspace layout:** Cargo workspace with `crates/dropvid-engine` (no Tauri dependency, testable on its own), `crates/dropvid-cli` (engine without the UI) and `app/` (`app/src-tauri` Rust shell + `app/src` SvelteKit UI).
 
 ## 9. UX notes
 
@@ -188,7 +188,7 @@ Download folder (default: OS Downloads folder), default quality, container prefe
 | ID | Decision | Recommendation |
 |----|----------|----------------|
 | D1 | FFmpeg binary source | yt-dlp/FFmpeg-Builds (Win/Linux) + chosen macOS source |
-| D2 | Frontend framework | Svelte (small runtime, simple state) |
+| D2 | Frontend framework | **Decided (M0):** SvelteKit in SPA mode (adapter-static), TypeScript |
 | D3 | Bundle tools in installer vs. fetch on first run | Fetch on first run (keeps installer small, always current) |
 | D4 | Version-compare strategy for yt-dlp (date tags like `2026.12.01`) | Compare tags as dotted dates; treat any differing tag that's newer by release date as an update |
 
