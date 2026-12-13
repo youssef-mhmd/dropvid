@@ -34,7 +34,7 @@ app/                     Tauri v2 app
     lib/DropZone.svelte  drag/drop/paste handling; lib/DragInspector.svelte (Ctrl+Shift+D) records drag data
     lib/engine.ts        typed wrappers for Tauri commands
   src-tauri/             Rust shell: commands/events bridging UI ↔ engine
-docs/                    PRD, milestones
+docs/                    PRD, milestones, spikes/, HANDOFF.md (current state for the next agent)
 ```
 
 ## Commands
